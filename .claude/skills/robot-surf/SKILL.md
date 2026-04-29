@@ -223,9 +223,10 @@ Ticket Description:
 <full description from Linear>
 
 Your job:
-1. Explore the codebase to understand what this task requires
-2. Determine if this is SIMPLE (can implement directly) or COMPLEX (needs planning)
-3. Return your assessment with reasoning
+1. Read CLAUDE.md, ARCHITECTURE.md (if present), and at least one analogous existing feature/module so your assessment reflects THIS repo's conventions, not generic best practices.
+2. Explore the codebase to understand what this task requires
+3. Determine if this is SIMPLE (can implement directly) or COMPLEX (needs planning)
+4. Return your assessment with reasoning, including which existing patterns/files the implementation should mirror
 
 Please provide your assessment in the standard format (ASSESSMENT: SIMPLE or COMPLEX).
 ```
@@ -256,11 +257,12 @@ Staff Engineer Assessment:
 <paste the full assessment from staff-engineer-planner>
 
 Your job:
-1. Create a detailed, step-by-step implementation plan
-2. Identify all files that need to be created or modified
-3. Consider architectural trade-offs and explain decisions
-4. Highlight potential risks and mitigation strategies
-5. Provide a clear execution order for the changes
+1. Read CLAUDE.md, ARCHITECTURE.md (if present), and at least one analogous existing feature so the plan is grounded in THIS repo's conventions
+2. Create a detailed, step-by-step implementation plan
+3. Identify all files that need to be created or modified — for each NEW file, name the existing analogous file in the codebase it should mirror (e.g. "follows the pattern of app/features/X/...")
+4. Consider architectural trade-offs and explain decisions; explicitly call out and justify any deviation from established patterns
+5. Highlight potential risks and mitigation strategies
+6. Provide a clear execution order for the changes
 
 The plan should be actionable for the software-engineer agent.
 ```
@@ -309,12 +311,14 @@ Implementation Plan:
 
 Requirements:
 1. Follow the implementation plan provided
-2. Implement the feature as described
-3. Run tests until they pass
-4. Create a PR with title: "<ticket-id>: <title>"
-5. Include the Linear ticket link in the PR description
-6. Monitor CI/CD - if checks fail, fix and push
-7. Report back when PR is green and ready for review
+2. Match existing codebase patterns — read CLAUDE.md and the analogous files identified in the plan; mirror their structure, naming, and conventions. Do not introduce new patterns when an established one exists.
+3. Implement the feature as described
+4. Before committing, run the project's own quality checks (lint, format, type checks, security/architecture linters, circular-import checks if any) AND the test suite. Only commit when they're all clean.
+5. Run tests until they pass
+6. Create a PR with title: "<ticket-id>: <title>"
+7. Include the Linear ticket link in the PR description
+8. Monitor CI/CD - if checks fail, fix and push
+9. Report back when PR is green and ready for review
 
 Branch: <branch-name>
 Worktree: <worktree-dir>
@@ -333,12 +337,14 @@ Ticket Description:
 <full description from Linear>
 
 Requirements:
-1. Implement the feature as described
-2. Run tests until they pass
-3. Create a PR with title: "<ticket-id>: <title>"
-4. Include the Linear ticket link in the PR description
-5. Monitor CI/CD - if checks fail, fix and push
-6. Report back when PR is green and ready for review
+1. Read CLAUDE.md and at least one analogous existing feature/module before writing code; match the repo's established patterns, naming, and conventions
+2. Implement the feature as described
+3. Before committing, run the project's own quality checks (lint, format, type checks, security/architecture linters, circular-import checks if any) AND the test suite. Only commit when they're all clean.
+4. Run tests until they pass
+5. Create a PR with title: "<ticket-id>: <title>"
+6. Include the Linear ticket link in the PR description
+7. Monitor CI/CD - if checks fail, fix and push
+8. Report back when PR is green and ready for review
 
 Branch: <branch-name>
 Worktree: <worktree-dir>
