@@ -32,6 +32,7 @@ Copy each skill directory (except global-surf itself, since it's only needed in 
 ```bash
 cp -r .claude/skills/solo-surf ~/.claude/skills/
 cp -r .claude/skills/robot-surf ~/.claude/skills/
+cp -r .claude/skills/robot-surf-fan ~/.claude/skills/
 cp -r .claude/skills/robot-surf-prompt ~/.claude/skills/
 cp -r .claude/skills/check-surf ~/.claude/skills/
 cp -r .claude/skills/prep-surf ~/.claude/skills/
@@ -69,6 +70,7 @@ Tell the user what was installed:
 **Skills installed to `~/.claude/skills/`:**
 - solo-surf
 - robot-surf
+- robot-surf-fan
 - robot-surf-prompt
 - check-surf
 - prep-surf
@@ -84,6 +86,8 @@ Tell the user what was installed:
   - `/prep-surf` — install missing prerequisites
   - `/solo-surf feature/my-branch` — create worktree + new terminal
   - `/robot-surf ENG-123` — fully autonomous ticket implementation
+  - `/robot-surf-fan ENG-100` — wave-based fan-out: implements an epic's tickets in dependency order (the successor to `/linear-surf`)
+  - `/robot-surf-prompt "task"` — autonomous implementation from a freeform prompt (no ticket)
   - `/linear-surf "description"` — deep planning: creates comprehensive, scoped Linear tickets via MCP
 
 ## Notes
