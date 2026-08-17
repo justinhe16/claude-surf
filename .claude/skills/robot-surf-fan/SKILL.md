@@ -11,7 +11,8 @@ session just produced under one parent epic) and drives them all to merged PRs i
 
 1. Resolves the ticket set and fetches each ticket's blocking relations + status.
 2. Computes **waves** via topological sort of the `blockedBy`/`blocks` graph.
-3. For each wave, **fans out one fresh-context `robot-surf` agent per ticket**, in
+3. For each wave, **moves its tickets to In Progress in Linear**, then
+   **fans out one fresh-context `robot-surf` agent per ticket**, in
    parallel (capped), each driving its ticket to a review-ready PR.
 4. **Gates** each PR on green CI + code-review approval + clean mergeability, then
    **auto-merges** it (sequentially within a wave; rebases later PRs when an earlier
@@ -164,6 +165,21 @@ For each wave in order:
 main && git pull --ff-only origin main`. Every per-ticket worktree this wave will branch
 from this updated `main`.
 
+**5a-bis. Move the wave's tickets to In Progress.** You (the fan orchestrator) own Linear
+here — the per-ticket agents are deliberately given everything they need up front so they
+never have to reach Linear. For each ticket in the wave:
+
+- List the issue statuses for that ticket's team and pick the status whose type is
+  `started` (usually "In Progress"; if several are `started`, prefer the one named
+  "In Progress", else the first in team order).
+- Update the issue to that status. Skip tickets already in a `started` status.
+- If a status update fails, log
+  `Warning: Could not move <ID> to In Progress (<reason>)` and continue — Linear
+  bookkeeping must never block or delay a wave.
+
+Report the transitions in the wave header, e.g. `Linear: TEAM-49, TEAM-51 → In Progress`.
+Leave every later transition (In Review, Done) to the human, as in Step 7.
+
 **5b. Fan out.** Spawn **one fresh agent per ticket** in the wave (the general-purpose /
 `claude` agent type — NOT a fork), up to `MAX_PARALLEL` at a time; queue the rest and
 launch them as slots free. Send the parallel batch in a single message (multiple Agent
@@ -185,6 +201,8 @@ name, Linear URL — so it doesn't depend on Linear being reachable in its conte
 > Critical context:
 > - Target repo: <abs path to the main checkout>. Do NOT modify the main checkout or the
 >   `main` branch — only your own worktree.
+> - This ticket has already been moved to **In Progress** in Linear by the orchestrator.
+>   Do not update Linear yourself — you have every ticket detail you need above.
 > - `main` HEAD already includes these just-merged sibling tickets you build on: <list of
 >   already-merged tickets in this run + a one-line note of what each added>. Reuse their
 >   work; don't redo it. Read CLAUDE.md / AGENTS.md / ARCHITECTURE.md and mirror existing
@@ -309,6 +327,7 @@ any remaining worktrees.
 | Ticket already Done/merged | Skip, count as satisfied blocker |
 | Open external blocker | List under "Blocked (won't run)", exclude from waves |
 | Dependency cycle | Report offending tickets + unmet blockers, stop |
+| Linear status update to In Progress fails | Warn and continue the wave; never block on it |
 | Per-ticket agent stuck on CI | Check PR; resume agent to review once green |
 | CI red after fixes | Don't merge; surface the failing checks; continue other tickets |
 | Code review REQUEST_CHANGES (blocker) | Up to 2 fix rounds; else surface, don't merge |
