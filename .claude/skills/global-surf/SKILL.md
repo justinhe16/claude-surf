@@ -37,6 +37,7 @@ cp -r .claude/skills/robot-surf-prompt ~/.claude/skills/
 cp -r .claude/skills/check-surf ~/.claude/skills/
 cp -r .claude/skills/prep-surf ~/.claude/skills/
 cp -r .claude/skills/linear-surf ~/.claude/skills/
+cp -r .claude/skills/surf-shower ~/.claude/skills/
 ```
 
 ### Step 4: Copy Settings
@@ -75,6 +76,7 @@ Tell the user what was installed:
 - check-surf
 - prep-surf
 - linear-surf
+- surf-shower
 
 **Settings installed to `~/.claude/`:**
 - settings.json (includes Edit/Write/Read permissions - no more prompts!)
@@ -89,6 +91,7 @@ Tell the user what was installed:
   - `/robot-surf-fan ENG-100` — wave-based fan-out: implements an epic's tickets in dependency order (the successor to `/linear-surf`)
   - `/robot-surf-prompt "task"` — autonomous implementation from a freeform prompt (no ticket)
   - `/linear-surf "description"` — deep planning: creates comprehensive, scoped Linear tickets via MCP
+  - `/surf-shower ENG-123` — post-merge cleanup: fast-forward main, remove the worktree, delete the branch, move the ticket to Done
 
 ## Notes
 

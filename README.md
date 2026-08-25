@@ -83,6 +83,7 @@ Visual dashboard for managing worktrees - [download latest release](https://gith
 | `/solo-surf <branch> [terminal]` | Create git worktree + open new terminal with Claude |
 | `/robot-surf <ticket-id>` | Autonomous: Linear ticket → planned implementation → PR with code review |
 | `/robot-surf-prompt "task"` | Autonomous: Freeform task → planned implementation → PR with code review |
+| `/surf-shower [ticket-id]` | Post-merge cleanup: fast-forward main, remove worktrees, delete branches, move tickets to Done |
 
 ---
 
@@ -111,6 +112,7 @@ Skills are slash commands that teach Claude how to do specific workflows.
 | **solo-surf** | Creates git worktree, copies .env files, opens terminal with Claude |
 | **robot-surf** | Full automation: fetch Linear ticket → assess complexity → plan (if needed) → implement → PR → CI → code review → done |
 | **robot-surf-prompt** | Full automation from freeform prompt: assess complexity → plan (if needed) → implement → PR → CI → code review → done |
+| **surf-shower** | Post-merge cleanup: verify the PR merged → fast-forward main → remove worktree → delete local + remote branch → prune refs → Linear ticket to Done |
 
 ### The Robot-Surf Loop
 
