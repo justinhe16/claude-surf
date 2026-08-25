@@ -254,7 +254,8 @@ agent is unavailable, spawn a software-engineer with the same instructions.)
 
 **6e. Optional cleanup.** After a ticket merges, you may remove its worktree
 (`git worktree remove --force <dir>`) to keep the workspace tidy. Skip if you want to
-preserve it for inspection.
+preserve it for inspection — `/surf-shower` cleans up the whole run afterwards
+(worktrees, local and remote branches, stale refs, and the Linear tickets).
 
 **Only advance to the next wave once every ticket in the current wave is merged**
 (or explicitly surfaced as unmergeable and skipped). Then return to Step 5a.
