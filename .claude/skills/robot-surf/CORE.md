@@ -43,15 +43,16 @@ The workflow is these steps, in this order:
 5. `plan` - Create Implementation Plan (If Complex)
 6. `implement` - Spawn Software Engineer Agent
 7. `ci` - Verify PR and CI Status
-8. `review` - Spawn Code Reviewer Agent
-9. `iterate` - Iteration Loop
-10. `announce` - Announce PR Ready and Start Human Review Monitoring
-11. `human-review` - Poll for Human Reviews
+8. `verify` - Verify Acceptance Criteria
+9. `review` - Spawn Code Reviewer Agent
+10. `iterate` - Iteration Loop
+11. `announce` - Announce PR Ready and Start Human Review Monitoring
+12. `human-review` - Poll for Human Reviews
 
 Steps refer to each other by name, never by number. To add a step, add a line to this list
 at the right position and a `### Core step` section with the same name in the same
-position below; nothing else needs renumbering. (For example, a check that must pass
-before code review goes between `ci` and `review`.)
+position below; nothing else needs renumbering. (`verify` was added this way: it is a
+check that must pass before code review, so it sits between `ci` and `review`.)
 
 ## Conventions
 
@@ -335,11 +336,209 @@ Failed checks: <list of failed checks>
 Please review the failures manually and re-run /<SOURCE> or fix manually.
 ```
 
+### Core step `verify`: Verify Acceptance Criteria
+
+**Update status:** `Verifying...`
+
+CI shows that the code builds and its tests pass. This step checks what was actually asked
+for: every acceptance criterion, one by one, with evidence. It runs once CI is green and
+before code review.
+
+**1. List the acceptance criteria.**
+
+Take them from `<CONTEXT_BLOCK>` (the ticket description, or the prompt): an "Acceptance
+criteria" section, a definition of done, or a checklist of requirements. One criterion per
+item, in the author's wording and order.
+
+If the spec states none, write down the criteria you infer from it and mark each one
+`(inferred)`.
+
+Keep the list. Every verify run in this workflow checks the same list: criteria are not
+added, dropped or reworded between runs.
+
+**2. Check every criterion.**
+
+Look for a verify skill in the target repo:
+
+```bash
+if [ -f "$WORKTREE_DIR/.claude/skills/verify/SKILL.md" ]; then
+    echo "verify skill: found"
+else
+    echo "verify skill: none"
+fi
+```
+
+**If the repo has a verify skill, run it** with the PR number (or the branch) and the
+criteria list. Spawn a fresh agent for it, so the check does not lean on the context of
+the agent that wrote the code. If you cannot spawn agents, read the skill file and follow
+it yourself.
+
+```
+Spawn general-purpose agent with:
+
+Task: Verify PR #<pr-number> for <WORK_LABEL>
+
+Read .claude/skills/verify/SKILL.md in the worktree and follow it.
+
+PR: <pr-url>
+Branch: <BRANCH_NAME>
+Worktree: <worktree-dir>
+
+Acceptance criteria:
+<the criteria list, one per line, inferred ones marked (inferred)>
+
+Rules:
+1. Check every criterion in the list. Do not add, drop or reword criteria.
+2. Never merge, deploy, or edit product code. You verify; you do not fix.
+3. Return a markdown table with one row per criterion and three columns: Criterion | Result | Evidence. Result is exactly one of: pass, fail, not verifiable.
+4. After the table, return exactly one line: VERIFY: PASS, VERIFY: FAIL or VERIFY: PARTIAL
+```
+
+That is the whole contract a repo's `.claude/skills/verify/SKILL.md` has to honour:
+
+- **Input:** a branch or PR number, and the list of criteria.
+- **Output:** a markdown table, one row per criterion (criterion | pass / fail / not
+  verifiable | evidence), then one line: `VERIFY: PASS`, `VERIFY: FAIL` or
+  `VERIFY: PARTIAL`.
+- **Limits:** it never merges, deploys or edits product code.
+
+How the skill checks a criterion (start the app, drive a browser, call an API, run a
+script) is up to the repo.
+
+If what comes back breaks the contract (no table, a criterion with no row, no `VERIFY:`
+line), do not guess a result. Check the criteria yourself as described next, and say in
+the comment that the verify skill's output could not be used.
+
+**If the repo has no verify skill, the run continues.** Check each criterion yourself by
+the best means available: the test suite, a test that covers the criterion, running the
+code, reading the diff. Fill in the same table. Say plainly `no verify skill in this repo`
+in the PR comment and in the final report.
+
+**How to fill in a row**, with or without a skill:
+
+- `pass`: the criterion was checked and is met. The evidence says how it was checked.
+- `fail`: the criterion was checked and is not met. The evidence says what happened
+  instead.
+- `not verifiable`: nothing at hand can show it either way (no credentials, no way to
+  start the app, a judgement only a human can make). The evidence says why. A check that
+  could not be run is `not verifiable`: never `fail`, and never `pass` on the strength of
+  the implementer's own summary.
+
+**The result line** follows from the rows:
+
+| Rows | Result line |
+|------|-------------|
+| Every row is `pass` | `VERIFY: PASS` |
+| At least one row is `fail` | `VERIFY: FAIL` |
+| No row is `fail`, at least one is `not verifiable` | `VERIFY: PARTIAL` |
+
+If a skill's result line disagrees with its own rows, go by the rows.
+
+**3. Post the table as a PR comment headed Verification.**
+
+The comment has exactly this shape:
+
+```
+## Verification
+
+Checked by: <the repo's verify skill | no verify skill in this repo>
+Commit: <short SHA of the PR head that was checked>
+
+| Criterion | Result | Evidence |
+|-----------|--------|----------|
+| <criterion 1> | pass | <what was run or read, and what it showed> |
+| <criterion 2> (inferred) | not verifiable | <why it could not be checked> |
+| <criterion 3> | fail | <what happened instead> |
+
+VERIFY: FAIL
+```
+
+- The first line is exactly `## Verification` and the last line is exactly the result
+  line. `/robot-surf-fan`'s merge gate reads both.
+- One row per criterion, in the order of the list. An inferred criterion keeps its
+  `(inferred)` mark.
+- Evidence is concrete: a command and its outcome, a test name, a file and line, a URL.
+  "Looks right" is not evidence.
+- Write a `|` inside a cell as `\|`, and keep each row on one line.
+- Anything else worth saying goes on its own line after `Commit:`, never after the result
+  line. Two things must be said there when they apply: the verify skill's output could
+  not be used, or the branch itself changes something under `.claude/skills/verify/`
+  (the reviewer should know that the check was changed by the change it checks).
+- Every verify run posts a new comment. Do not edit an earlier one: the newest comment is
+  the current result.
+
+Write the comment to a temporary file outside the worktree (so it is never committed) and
+post it from the file. A table passed on the command line is easily mangled by shell
+quoting:
+
+```bash
+gh pr comment $PR_NUMBER --body-file "<path to the comment file>"
+```
+
+Keep the table and its result line: `review` hands them to the code reviewer, and the
+reports at the end of the run state the result.
+
+**4. Act on the result.**
+
+- `VERIFY: PASS`: go on to `review`.
+- `VERIFY: PARTIAL`: go on to `review`. The criteria marked `not verifiable` are named in
+  the final report, for a human to check.
+- `VERIFY: FAIL`: do not go on to `review`. Run a fix round.
+
+**A fix round** goes back to implementation, then re-runs CI and verify.
+
+**Update status:** `Fixing failed verification (round <n>)`
+
+Spawn software-engineer with the failing rows:
+
+```
+Spawn software-engineer agent with:
+
+Task: Fix failed verification for PR #<pr-number> (Round <n>)
+
+<CONTEXT_BLOCK>
+
+Verification result:
+<paste the full verification table and its VERIFY line>
+
+Instructions:
+1. Fix the code so that every criterion marked fail is met
+2. Do not edit the verify skill, and do not weaken or delete tests, to get a pass
+3. Run the project's quality checks and the test suite
+4. Push fixes to the PR
+5. Wait for CI to pass
+6. Report back when ready for re-verification
+```
+
+Then run `ci` again, and then this step again from part 2, with the same criteria list.
+
+**At most two fix rounds per run.** Count them across the whole run, including a
+`VERIFY: FAIL` that comes up after a code-review fix in `iterate`. If verify still returns
+`VERIFY: FAIL` after the second fix round, stop. Do not run `review`, and do not ask
+anyone for review.
+
+**Update status:** `Verification failed`
+
+```
+Error: Verification is still failing after 2 fix rounds.
+
+PR: <pr-url>
+<KIND>: <TASK_ID>
+Verification: VERIFY: FAIL (<the repo's verify skill | no verify skill in this repo>)
+
+Failing criteria:
+<the rows marked fail in the newest verification table, with their evidence>
+
+Code review was not requested. Please look at the failing criteria, then fix them
+manually or re-run /<SOURCE>.
+```
+
 ### Core step `review`: Spawn Code Reviewer Agent
 
 **Update status:** `Code review...`
 
-Once CI is green, spawn the code-reviewer agent:
+Once `verify` has returned `VERIFY: PASS` or `VERIFY: PARTIAL`, spawn the code-reviewer
+agent. It gets the verification table along with the PR:
 
 ```
 Spawn code-reviewer agent with:
@@ -350,9 +549,12 @@ PR URL: <pr-url>
 
 <CONTEXT_BLOCK>
 
+Verification (the result of the verify step, also posted on the PR as a comment headed "Verification"):
+<paste the verification table and its VERIFY line>
+
 Instructions:
 1. Review the PR for quality, security, and correctness
-2. Check that it properly addresses the <kind> requirements
+2. Check that it properly addresses the <kind> requirements. The verification table is evidence to weigh against the diff, not a verdict: look hardest at criteria marked not verifiable or (inferred)
 3. Post your review using gh pr review
 4. If you find issues, use REQUEST_CHANGES
 5. If it looks good, APPROVE the PR
@@ -388,7 +590,10 @@ Instructions:
 4. Report back when ready for re-review
 ```
 
-Then spawn code-reviewer again to re-review (as in `review`).
+Then run `ci` and `verify` again on the new head, and spawn code-reviewer again to
+re-review (as in `review`) with the fresh verification table: the table must describe the
+code under review. A `VERIFY: FAIL` here is handled as in `verify`, and its fix rounds
+count toward the same cap of two.
 
 **Maximum iterations: 3**
 
@@ -399,6 +604,7 @@ Warning: Maximum review iterations (3) reached.
 PR: <pr-url>
 <KIND>: <TASK_ID>
 Status: Code reviewer still has concerns after 3 rounds.
+Verification: <result line of the newest verify run>
 
 Outstanding issues:
 <list remaining issues>
@@ -428,6 +634,8 @@ Review Notes:
 <any notes from code-reviewer>
 
 CI Status: All checks passing
+Verification: <VERIFY: PASS | VERIFY: PARTIAL> (<the repo's verify skill | no verify skill in this repo>)
+Not verified: <the criteria marked not verifiable, or "none">
 
 Now monitoring for human review feedback...
 Will automatically address any review comments.
@@ -535,6 +743,7 @@ After software-engineer completes, return to polling (go back to the start of `h
 <KIND>: <TASK_ID>
 PR: <pr-url>
 Status: <MERGED or CLOSED>
+Verification: <result line of the newest verify run>
 
 Total human feedback rounds: <iteration-count>
 
@@ -553,6 +762,7 @@ git worktree remove <worktree-dir>
 <KIND>: <TASK_ID>
 PR: <pr-url>
 Status: Still open, awaiting review
+Verification: <result line of the newest verify run>
 
 Reason: <Timeout after 2 hours / Maximum iterations reached>
 
@@ -576,6 +786,7 @@ To clean up: git worktree remove <worktree-dir>
 | Worktree creation fails | "Error: Could not create worktree..." |
 | Software-engineer fails | "Error: Implementation failed..." |
 | CI persistently fails | "Error: CI checks are failing..." |
+| Verification still fails after two fix rounds | "Error: Verification is still failing..." |
 | Max iterations reached | "Warning: Maximum review iterations reached..." |
 
 Input errors (missing ticket ID, vague prompt, ticket not fetchable) belong to the wrappers.
@@ -588,6 +799,8 @@ Input errors (missing ticket ID, vague prompt, ticket not fetchable) belong to t
 - Each agent iteration consumes API quota
 - Planning step adds 2-5 minutes but can save significant rework time for complex tasks
 - Simple tasks skip detailed planning and go straight to implementation
+- After CI is green and before code review, every acceptance criterion is checked and the table is posted on the PR as a comment headed Verification. The target repo's `.claude/skills/verify/SKILL.md` does the checking when there is one; without one the run still continues and says `no verify skill in this repo`
+- A failed verification gets at most two fix rounds; after that the run stops without requesting review
 - The workflow creates the worktree but operates within it (slashes in branch names are converted to dashes)
 - New branches start from the freshly fetched remote default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
 - All git operations happen on the feature branch, never on the default branch
