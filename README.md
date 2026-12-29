@@ -128,7 +128,7 @@ Skills are slash commands that teach Claude how to do specific workflows.
 │     └─ COMPLEX → continue to step 4          │
 │  4. Plan agent creates implementation plan   │
 │  5. software-engineer implements (with plan) │
-│  6. Create PR, wait for CI green             │
+│  6. Create PR, CI green, verify criteria     │
 │  7. code-reviewer reviews                    │
 │  8. If issues → back to step 5               │
 │  9. Repeat until approved (max 3x)           │
@@ -137,6 +137,8 @@ Skills are slash commands that teach Claude how to do specific workflows.
 ```
 
 Both commands run one shared workflow, `.claude/skills/robot-surf/CORE.md`. `/robot-surf` resolves a Linear ticket into the core's inputs; `/robot-surf-prompt` turns a prompt into the same inputs. New branches start from the repo's default branch, which is detected (`origin/HEAD`, falling back to `gh repo view`) rather than assumed. The live status file the desktop app reads is written by one helper, `.claude/skills/robot-surf/scripts/write-status.sh`.
+
+After CI is green and before code review, the core checks every acceptance criterion of the ticket and posts the table as a PR comment headed Verification: it runs the target repo's `.claude/skills/verify/SKILL.md` if there is one, and falls back to tests and reading the diff (saying `no verify skill in this repo`) if not.
 
 ---
 

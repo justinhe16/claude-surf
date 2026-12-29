@@ -12,8 +12,9 @@ Takes a Linear ticket and autonomously:
 3. Creates detailed implementation plan (if complex)
 4. Implements the ticket using the software-engineer agent
 5. Creates a PR and monitors CI/CD
-6. Runs code-reviewer agent for feedback
-7. Iterates until the PR is ready for human review
+6. Verifies each acceptance criterion (with the repo's verify skill, if it has one)
+7. Runs code-reviewer agent for feedback
+8. Iterates until the PR is ready for human review
 
 This skill is the Linear front end. It resolves the ticket (Steps 0-2), then runs the
 shared workflow in `CORE.md` (Step 3). `/robot-surf-prompt` runs the same core from a
