@@ -725,7 +725,7 @@ Before writing the drafts, work out how the tickets depend on each other. This i
 - **Only real dependencies.** Each edge pushes a ticket into a later wave. If two tickets can be built at the same time against a contract both descriptions spell out, leave them unblocked.
 - **No cycles.** If A waits on B and B waits on A, the split is wrong — move the shared piece into its own ticket that both are blocked by.
 - **Do not run alongside** — two tickets that don't depend on each other but would edit the same files (a shared config, a generated schema, a global stylesheet) should not be built in parallel. Record the pair; it goes in both tickets' DEPENDENCIES section in the exact wording shown in the template below.
-- **Existing tickets** — blockers the user named in Phase 3 that already exist in Linear are part of the plan too. Keep their IDs. A ticket blocked by an existing ticket that isn't done yet will not be built by `/robot-surf-fan` until it is, so show it as "Blocked until <ID> is done" rather than in a wave.
+- **Existing tickets** — blockers the user named in Phase 3 that already exist in Linear are part of the plan too. Keep their IDs. A ticket blocked by an existing ticket that isn't done yet will not be built by `/robot-surf-fan` until it is — and neither will any ticket that depends on it — so show those as "Blocked until <ID> is done" rather than in a wave.
 
 Start with the epic draft:
 
@@ -1051,7 +1051,7 @@ The report always ends with the `/robot-surf-fan <epic-id>` command, with the re
 
 Two cases change what goes above the command:
 
-- **A ticket waits on an existing ticket that isn't done.** List it under "Blocked until <ID> is done" instead of in a wave — the fan won't run it until then.
+- **A ticket waits on an existing ticket that isn't done.** List it, and every ticket that depends on it, under "Blocked until <ID> is done" instead of in a wave — the fan won't run them until then.
 - **A sub-issue or blocked-by link could not be set** (Step 7a). List the missing links under "Add these links in Linear first:" directly above the command. Without them the fan would build in the wrong order, or mistake the epic for a single ticket.
 
 ---
