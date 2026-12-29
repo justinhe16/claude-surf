@@ -62,10 +62,10 @@ claude mcp list 2>/dev/null | grep -i linear
 Also look at the tools available in this session: if Linear MCP tools are listed, the connector is working, however it was added (for example, as a connector on the user's Claude account).
 
 - **Required for:** /robot-surf
-- **Pass:** A Linear MCP server is listed, or Linear tools are available in this session
-- **Fail:** No Linear MCP server configured
+- **Pass:** Linear tools are available in this session, or the hosted Linear MCP server is listed as connected
+- **Fail:** No Linear MCP server configured, or one is listed but not connected (it needs authentication or failed to connect) — in that case the fix is to sign in with `/mcp`, not to add it again
 
-A `linear` entry in `~/.mcp.json` is not a pass on its own. Older setups wrote one there with an API key, pointing at Linear's retired `/sse` endpoint. Detect it without printing the file (it may hold the key):
+A `linear` entry in `~/.mcp.json`, or a listed server whose URL ends in `/sse`, is not a pass on its own. Older setups wrote one there with an API key, pointing at Linear's retired `/sse` endpoint. Detect it without printing the file (it may hold the key):
 ```bash
 grep -q "mcp.linear.app/sse" ~/.mcp.json 2>/dev/null && echo "Old Linear entry found in ~/.mcp.json"
 ```

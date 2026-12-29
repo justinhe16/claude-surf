@@ -725,7 +725,7 @@ Before writing the drafts, work out how the tickets depend on each other. This i
 - **Only real dependencies.** Each edge pushes a ticket into a later wave. If two tickets can be built at the same time against a contract both descriptions spell out, leave them unblocked.
 - **No cycles.** If A waits on B and B waits on A, the split is wrong — move the shared piece into its own ticket that both are blocked by.
 - **Do not run alongside** — two tickets that don't depend on each other but would edit the same files (a shared config, a generated schema, a global stylesheet) should not be built in parallel. Record the pair; it goes in both tickets' DEPENDENCIES section in the exact wording shown in the template below.
-- **Existing tickets** — blockers the user named in Phase 3 that already exist in Linear are part of the plan too. Keep their IDs.
+- **Existing tickets** — blockers the user named in Phase 3 that already exist in Linear are part of the plan too. Keep their IDs. A ticket blocked by an existing ticket that isn't done yet will not be built by `/robot-surf-fan` until it is, so show it as "Blocked until <ID> is done" rather than in a wave.
 
 Start with the epic draft:
 
@@ -977,10 +977,10 @@ Keep **both** identifiers that come back: the UUID (what `parent` and relations 
 
 #### 7d. Create each ticket as a sub-issue, blockers first
 
-Sort the tickets so that each one comes after every ticket that blocks it. (If that's impossible, the plan has a cycle — go back to Step 6.) Then, for each ticket in that order, create the issue with:
+Sort the tickets so that each one comes after every ticket that blocks it. (If that's impossible, the plan has a cycle — go back to the dependency plan in Step 5.) Then, for each ticket in that order, create the issue with:
    - `title`: Full scoped title (e.g., `[Backend] Add user profile update API`)
    - `team`: resolved team
-   - `description`: Full markdown body from the draft (OVERVIEW through CODEBASE NOTES), with every `Ticket <N>` that already exists replaced by its real ID
+   - `description`: Full markdown body from the draft (OVERVIEW through CODEBASE NOTES), with the `Parent` line set to the epic's ID and every `Ticket <N>` that already exists replaced by its real ID
    - `priority`: Map from user's Phase 1 answer: Urgent=1, High=2, Normal=3 (Linear calls it Medium), Low=4
    - `assignee`: If specified
    - `cycle`: If specified
@@ -989,7 +989,9 @@ Sort the tickets so that each one comes after every ticket that blocks it. (If t
 
 Because blockers are created first, every UUID a ticket needs already exists when the ticket is created.
 
-Get the direction right: the relation goes on the ticket that **waits** and points at the ticket that must land **first**. If the user said a new ticket *blocks* an existing one, set the blocking relation on the new ticket instead.
+Get the direction right: the blocked-by relation goes on the ticket that **waits** and points at the ticket that must land **first**.
+
+If the user said a new ticket *blocks* an existing one, the existing ticket is the one that waits. Make the existing ticket blocked by the new one: either give the new ticket a "blocks" relation pointing at the existing ticket's UUID (`isBlocking` on the hosted server as of December 2026), or update the existing ticket so it is blocked by the new ticket's UUID. If you update the existing ticket, check in the tool's schema whether relations are added to or replace the ones already there, so none of its other relations are lost.
 
 #### 7e. Fill in the IDs that didn't exist yet
 
@@ -1002,6 +1004,7 @@ Read the result back from Linear instead of trusting the create calls:
 
 - The epic's sub-issues are exactly the tickets just created.
 - Each ticket's blocked-by relations match the dependency plan — none missing, none pointing the wrong way.
+- Each existing ticket that a new ticket blocks now shows the new ticket as its blocker.
 - No description still contains `Ticket <N>`.
 
 Fix whatever is off. If something can't be fixed, say so in the report rather than printing a clean success.
@@ -1045,6 +1048,11 @@ Fix whatever is off. If something can't be fixed, say so in the report rather th
 ```
 
 The report always ends with the `/robot-surf-fan <epic-id>` command, with the real epic ID filled in, on a line of its own so it can be copied as is. Print it even when the epic has a single ticket.
+
+Two cases change what goes above the command:
+
+- **A ticket waits on an existing ticket that isn't done.** List it under "Blocked until <ID> is done" instead of in a wave — the fan won't run it until then.
+- **A sub-issue or blocked-by link could not be set** (Step 7a). List the missing links under "Add these links in Linear first:" directly above the command. Without them the fan would build in the wrong order, or mistake the epic for a single ticket.
 
 ---
 

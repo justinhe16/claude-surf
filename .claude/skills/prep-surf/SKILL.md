@@ -36,7 +36,7 @@ claude mcp list 2>/dev/null | grep -i linear
 brew --version 2>/dev/null
 ```
 
-Also look at the tools available in this session. If Linear MCP tools are listed, the connector is already working — however it was added (for example, as a connector on the user's Claude account) — and Step 4 can be skipped.
+Also look at the tools available in this session. If Linear MCP tools are listed, the connector is already working — however it was added (for example, as a connector on the user's Claude account) — and only the old-setup check at the end of Step 4 still applies.
 
 ### Step 2: Report Findings and Confirm
 
@@ -98,7 +98,9 @@ mkdir -p "$HOME/Projects"
 
 This is REQUIRED for /robot-surf. Use Linear's hosted MCP server, which signs in with OAuth in the browser. There is no API key to create, paste, or store.
 
-Add the server at user scope so it's available in every project:
+**If Linear tools are already available in the session** (for example, the user enabled the Linear connector on their Claude account): there is nothing to add or sign in to — go straight to the old-setup check at the end of this step.
+
+Otherwise, add the server at user scope so it's available in every project:
 
 ```bash
 claude mcp add --transport http --scope user linear https://mcp.linear.app/mcp
@@ -132,9 +134,7 @@ Then show the user how to sign in. This part is interactive — only they can co
 ═══════════════════════════════════════════════════════════════
 ```
 
-**If Linear tools are already available in the session** (for example, the user enabled the Linear connector on their Claude account): skip this step — there is nothing to add.
-
-**If an older setup left a Linear entry with an API key in `~/.mcp.json`:** that setup no longer works — it points at Linear's retired `/sse` endpoint. Check for it without printing the file (it may hold the key):
+**Always check for an older setup**, whether or not anything was just added. Earlier versions of this skill wrote a Linear entry with an API key into `~/.mcp.json`. That setup no longer works — it points at Linear's retired `/sse` endpoint — but the key is still sitting in the file. Check for it without printing the file:
 
 ```bash
 grep -q "mcp.linear.app/sse" ~/.mcp.json 2>/dev/null && echo "Old Linear entry found in ~/.mcp.json"
