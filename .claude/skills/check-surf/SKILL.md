@@ -54,14 +54,22 @@ gh auth status
 
 ### Check 5: Linear MCP Server
 
-Check if ~/.mcp.json exists and contains a linear server:
+Check if the hosted Linear MCP connector is set up:
 ```bash
-cat ~/.mcp.json 2>/dev/null | grep -i linear
+claude mcp list 2>/dev/null | grep -i linear
 ```
 
+Also look at the tools available in this session: if Linear MCP tools are listed, the connector is working, however it was added (for example, as a connector on the user's Claude account).
+
 - **Required for:** /robot-surf
-- **Pass:** Linear MCP server is configured in ~/.mcp.json
+- **Pass:** A Linear MCP server is listed, or Linear tools are available in this session
 - **Fail:** No Linear MCP server configured
+
+A `linear` entry in `~/.mcp.json` is not a pass on its own. Older setups wrote one there with an API key, pointing at Linear's retired `/sse` endpoint. Detect it without printing the file (it may hold the key):
+```bash
+grep -q "mcp.linear.app/sse" ~/.mcp.json 2>/dev/null && echo "Old Linear entry found in ~/.mcp.json"
+```
+If it's found, say so under MISSING ITEMS and recommend removing the entry and revoking the old key.
 
 ### Check 6: Terminal Apps (for /solo-surf)
 
@@ -128,26 +136,15 @@ Display results in a clear table:
 
   Setup instructions:
 
-  1. Get a Linear API key:
-     https://linear.app/settings/api
-     - Click "Personal API keys"
-     - Create a new key (name it "Claude Surf")
-     - Copy the key (starts with lin_api_)
+  1. Run /prep-surf to add the hosted Linear connector
+     OR add it yourself:
 
-  2. Run /prep-surf to automatically configure MCP
-     OR manually create ~/.mcp.json:
+     claude mcp add --transport http --scope user linear https://mcp.linear.app/mcp
 
-     {
-       "mcpServers": {
-         "linear": {
-           "type": "sse",
-           "url": "https://mcp.linear.app/sse",
-           "env": {
-             "LINEAR_API_KEY": "lin_api_xxxxx"
-           }
-         }
-       }
-     }
+  2. Sign in: run /mcp in Claude Code, select "linear", and
+     approve access in the browser (OAuth).
+
+  No API key is needed, and none should be stored in a file.
 
 ═══════════════════════════════════════════════════════════════
   NEXT STEPS
