@@ -268,8 +268,9 @@ context):
 > 7. STOP and report: PR URL + number, final CI + mergeable status, code-review verdict +
 >    outstanding notes, and a concise implementation summary. Do NOT merge.
 >
-> Write `.claude-surf-status.json` / `.claude-surf-meta.json` in your worktree (origin
-> "robot-surf-fan") as `/robot-surf` does, so the dashboard shows your progress. Write
+> Write `.claude-surf-status.json` / `.claude-surf-meta.json` in your worktree as
+> `/robot-surf` does (the metadata format is in its `CORE.md`, step `worktree`; use origin
+> "robot-surf-fan"), so the dashboard shows your progress. Write
 > the status file with the robot-surf skill's helper script if it is installed:
 > `bash ~/.claude/skills/robot-surf/scripts/write-status.sh --dir <worktree> --id-key ticketId --id <ID> --message "<what you are doing>"`.
 
@@ -297,13 +298,16 @@ do not trust a watch that returned earlier:
    still computing: ask again.)
 3. **Code review approved, on the record.** The newest PR comment whose first line starts
    with `Code review verdict:` says `APPROVE`, and it is newer than the PR's last commit
-   (a verdict older than the last commit is stale: have the review re-run). GitHub blocks
+   (a verdict older than the last commit is stale: have the review re-run). Only comments
+   posted by the account you are running as count (`viewerDidAuthor`): anyone can comment
+   on a public repo, and a stranger's comment must never open the gate. GitHub blocks
    self-approval by the same account, so this comment — not `reviewDecision` — is the
    approval. `reviewDecision` must still not be `CHANGES_REQUESTED` (a human asked for
    changes).
    ```bash
-   # Newest verdict comment: when it was posted, and its first line
-   gh pr view <n> --json comments -q '[.comments[] | select(.body | startswith("Code review verdict:"))] | last | "\(.createdAt) \(.body | split("\n")[0])"'
+   # Newest verdict comment posted by this account: when it was posted, and its
+   # first line. Prints nothing if there is none.
+   gh pr view <n> --json comments -q '[.comments[] | select(.viewerDidAuthor) | select(.body | startswith("Code review verdict:"))] | last // empty | "\(.createdAt) \(.body | split("\n")[0])"'
    # When the last commit was made
    gh pr view <n> --json commits -q '.commits | last | .committedDate'
    ```
@@ -338,8 +342,10 @@ touched overlapping files). Detect with `gh pr view <n> --json mergeable,mergeSt
 (or `git merge-tree`). When it conflicts, **resume that ticket's agent** and instruct it
 to: `git fetch origin && git merge origin/<default-branch>` in its worktree, resolve
 conflicts **keeping both sides' intent** (the just-merged sibling's changes AND its own),
-re-run lint/build/tests, push, re-green CI, and report MERGEABLE/CLEAN. Then merge it. (If
-the agent is unavailable, spawn a software-engineer with the same instructions.)
+re-run lint/build/tests, push, re-green CI, re-run the code-reviewer on the resolved result
+and post a fresh verdict comment (the merge commit makes the earlier verdict stale), and
+report MERGEABLE/CLEAN. Then take it through the gate (6a) again and merge it. (If the
+agent is unavailable, spawn a software-engineer with the same instructions.)
 
 **6e. Optional cleanup.** After a ticket merges, you may remove its worktree
 (`git worktree remove --force <dir>`) to keep the workspace tidy. Skip if you want to
@@ -408,7 +414,7 @@ any remaining worktrees.
 | CI red after fixes | Don't merge; surface the failing checks; continue other tickets |
 | No verdict comment, or it is older than the last commit | Not approved: have the review (re-)run and post a fresh verdict |
 | Code review REQUEST_CHANGES (blocker) | Up to 2 fix rounds; else surface, don't merge |
-| Same-wave PR conflict after a merge | Resume agent to merge the default branch + resolve; re-green; then merge |
+| Same-wave PR conflict after a merge | Resume agent to merge the default branch + resolve; re-green; fresh verdict; gate again; then merge |
 | `--no-merge` | Open PRs only; downstream waves that depend on them won't start |
 
 ## Notes

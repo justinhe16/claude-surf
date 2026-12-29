@@ -45,6 +45,10 @@ if [ -z "$SURF_REPO" ] || [ ! -f "$SURF_REPO/.claude/skills/global-surf/SKILL.md
 fi
 ```
 
+Steps 3 to 5 use `SURF_REPO`. Shell variables do not carry over from one command run to
+the next, so either run Steps 1 to 6 as one script, or write the resolved path out in each
+later command.
+
 ### Step 2: Create Global Directories
 
 ```bash

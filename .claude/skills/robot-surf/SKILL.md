@@ -144,7 +144,6 @@ Stop execution and return this message.
 | `SOURCE` | `robot-surf` |
 | `TASK_ID` | `<ticket-id>` |
 | `TASK_TITLE` | The ticket title |
-| `TASK_BODY` | The full ticket description |
 | `BRANCH_NAME` | The branch name from Step 2 |
 | `KIND` | `Ticket` |
 | `ID_KEY` | `ticketId` |

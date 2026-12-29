@@ -110,7 +110,6 @@ it. Run /global-surf from a claude-surf checkout to install both, then try again
 | `SOURCE` | `robot-surf-prompt` |
 | `TASK_ID` | `<task-id>` from Step 1 |
 | `TASK_TITLE` | The generated title |
-| `TASK_BODY` | The full original prompt |
 | `BRANCH_NAME` | The branch name from Step 1 |
 | `KIND` | `Task` |
 | `ID_KEY` | `taskId` |

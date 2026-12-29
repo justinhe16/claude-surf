@@ -21,13 +21,12 @@ which.
 | `SOURCE` | Name of the invoking skill (`robot-surf` or `robot-surf-prompt`). Written as `origin` in the metadata file. |
 | `TASK_ID` | Identifier of the work: a ticket ID such as `ENG-123`, or a generated `TASK-<YYYYMMDD>-<HHMMSS>`. |
 | `TASK_TITLE` | Short title. Used in the PR title. |
-| `TASK_BODY` | The full spec: the ticket description, or the full original prompt. |
 | `BRANCH_NAME` | Branch to create or reuse. |
 | `KIND` | `Ticket` or `Task`: the noun used in reports (`<kind>` is the same word in lower case). |
 | `ID_KEY` | JSON key that carries `TASK_ID` in the status and metadata files (`ticketId` or `taskId`). |
 | `META_EXTRA` | One extra metadata line, for example `"ticketTitle": "<title>"` or `"taskPrompt": "<original prompt>"`. |
 | `WORK_LABEL` | How agents are told what they are working on, for example `Linear ticket ENG-123` or `task TASK-20260112-143022`. |
-| `CONTEXT_BLOCK` | The block of context pasted into every agent prompt (title and description, or the task prompt). |
+| `CONTEXT_BLOCK` | The full spec, as the block pasted into every agent prompt (ticket title and description, or the full original prompt). |
 | `PR_BODY_RULE` | What the PR description must include (the Linear ticket link, or the task prompt). |
 | `REPORT_HEADER` | The line or lines that identify the work in the "ready for review" announcement. |
 | `RERUN_HINT` | How to resume after monitoring stops (the command to re-run). |
@@ -83,6 +82,12 @@ Do not write the status JSON by hand. The helper is the only place that knows it
 Execute the same logic as /solo-surf:
 
 ```bash
+# Must be inside a git repository
+if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "Error: Not in a git repository."
+    exit 1
+fi
+
 # Detect the default branch (never assume its name)
 MAIN_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
 if [ -z "$MAIN_BRANCH" ]; then
@@ -112,7 +117,10 @@ else
     if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
         git worktree add "$WORKTREE_DIR" "$BRANCH_NAME"
     else
-        git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "$MAIN_BRANCH"
+        # New branch from the freshly fetched default branch. Naming the remote ref
+        # (and --no-track) matters: a bare branch name that does not exist locally makes
+        # git check out the default branch itself instead of creating the new branch.
+        git worktree add --no-track -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/$MAIN_BRANCH"
     fi
 fi
 
@@ -133,8 +141,10 @@ cat > "$WORKTREE_DIR/.claude-surf-meta.json" <<EOF
 EOF
 ```
 
-Keep the metadata file valid JSON: escape double quotes, backslashes and newlines in the
-values you fill in.
+Fill the placeholders in as literal text. Keep the file valid JSON (escape double quotes,
+backslashes and newlines in the values), and because the heredoc is unquoted, also
+backslash-escape any `$` or backtick character in a title or prompt so the shell does not
+expand it.
 
 Report:
 ```
@@ -577,7 +587,7 @@ Input errors (missing ticket ID, vague prompt, ticket not fetchable) belong to t
 - Planning step adds 2-5 minutes but can save significant rework time for complex tasks
 - Simple tasks skip detailed planning and go straight to implementation
 - The workflow creates the worktree but operates within it (slashes in branch names are converted to dashes)
-- New branches start from the repository's default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
+- New branches start from the freshly fetched remote default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
 - All git operations happen on the feature branch, never on the default branch
 - Polling checks every 60 seconds for new human review comments
 - Agent automatically addresses REQUEST_CHANGES reviews by spawning software-engineer

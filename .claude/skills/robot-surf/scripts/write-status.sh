@@ -35,11 +35,13 @@ die() {
 
 # Escape a string for use inside a JSON string literal. Status text is a single
 # line, so newlines and tabs become spaces and other control characters are dropped.
+# LC_ALL=C makes tr and sed work on bytes, so text that is not valid UTF-8 passes
+# through instead of stopping the pipeline.
 json_escape() {
     printf '%s' "$1" \
-        | tr '\n\r\t' '   ' \
-        | tr -d '\000-\037' \
-        | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+        | LC_ALL=C tr '\n\r\t' '   ' \
+        | LC_ALL=C tr -d '\000-\037' \
+        | LC_ALL=C sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
 DIR=""
@@ -103,6 +105,7 @@ done
 
 case "$PID_VALUE" in
     ''|*[!0-9]*) die "--pid must be a number, got: $PID_VALUE" ;;
+    0?*) die "--pid must not have leading zeros, got: $PID_VALUE" ;;
 esac
 
 if [ -n "$ID_KEY" ] || [ -n "$ID_VALUE" ]; then
@@ -115,6 +118,7 @@ if [ -n "$ID_KEY" ] || [ -n "$ID_VALUE" ]; then
     esac
     case "$ID_KEY" in
         *[!A-Za-z0-9_]*) die "--id-key may only contain letters, digits and underscores, got: $ID_KEY" ;;
+        status|lastActive|pid|statusMessage) die "--id-key may not be one of the status file's own fields, got: $ID_KEY" ;;
     esac
 fi
 

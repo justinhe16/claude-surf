@@ -38,6 +38,12 @@ Then execute the following steps:
 ### Step 1: Setup Variables
 
 ```bash
+# Must be inside a git repository
+if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "Error: Not in a git repository."
+    exit 1
+fi
+
 # Detect the default branch (never assume its name)
 MAIN_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
 if [ -z "$MAIN_BRANCH" ]; then
@@ -78,8 +84,10 @@ if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
     # Checkout existing remote branch
     git worktree add "$WORKTREE_DIR" "$BRANCH_NAME"
 else
-    # Create new branch from the default branch
-    git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "$MAIN_BRANCH"
+    # Create new branch from the freshly fetched default branch. Naming the remote ref
+    # (and --no-track) matters: a bare branch name that does not exist locally makes
+    # git check out the default branch itself instead of creating the new branch.
+    git worktree add --no-track -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/$MAIN_BRANCH"
 fi
 ```
 
@@ -192,7 +200,7 @@ Tell the user:
 
 ## Notes
 
-- New branches start from the repository's default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
+- New branches start from the freshly fetched remote default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
 - The live status file is written by the robot-surf skill's `scripts/write-status.sh`; if that helper is not installed, the status write is skipped and the dashboard shows no live status for the worktree
 - The worktree is created at `~/Projects/<repo>-<branch>` (slashes in branch names are converted to dashes)
 - Example: branch `feature/auth` → `~/Projects/myrepo-feature-auth`
