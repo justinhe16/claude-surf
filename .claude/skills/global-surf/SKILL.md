@@ -25,7 +25,7 @@ is yours and is never touched or removed.
 **Skills** (`~/.claude/skills/<name>/`):
 - solo-surf
 - robot-surf (includes `CORE.md` and `scripts/write-status.sh`)
-- robot-surf-fan
+- robot-surf-fan (includes `scripts/high-risk-paths.sh`)
 - robot-surf-prompt
 - check-surf
 - prep-surf
@@ -127,6 +127,7 @@ for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf pr
     ls -la "$HOME/.claude/skills/$skill/SKILL.md"
 done
 ls -la "$HOME/.claude/skills/robot-surf/CORE.md" "$HOME/.claude/skills/robot-surf/scripts/write-status.sh"
+ls -la "$HOME/.claude/skills/robot-surf-fan/scripts/high-risk-paths.sh"
 ```
 
 ### Step 7: Report Success
