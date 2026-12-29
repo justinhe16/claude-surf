@@ -376,8 +376,7 @@ do not trust a watch that returned earlier:
    # comment.
    gh pr view <n> --json comments -q '[.comments[] | select(.viewerDidAuthor) | select((.body | split("\n")[0] | rtrimstr("\r")) == "## Verification")] | last // empty | "\(.createdAt) \(.body | split("\n") | map(select(startswith("VERIFY:"))) | last // "no VERIFY line")"'
    ```
-
-4. **No high-risk paths, unless the person passed `--allow-high-risk`.** List the files
+5. **No high-risk paths, unless the person passed `--allow-high-risk`.** List the files
    the PR changes (`gh pr diff <n> --name-only`) and match each one against the high-risk
    path list. If any file matches, the fan does not merge this PR: it is held for the
    owner (below).
