@@ -84,6 +84,8 @@ Visual dashboard for managing worktrees - [download latest release](https://gith
 | `/robot-surf <ticket-id>` | Autonomous: Linear ticket → planned implementation → PR with code review |
 | `/robot-surf-prompt "task"` | Autonomous: Freeform task → planned implementation → PR with code review |
 
+**Plan → fan:** `/linear-surf "feature"` plans a feature into one parent epic whose sub-issues are linked by `blockedBy`, then prints the `/robot-surf-fan <epic-id>` command that builds them all in dependency order.
+
 ---
 
 ## Agents & Skills

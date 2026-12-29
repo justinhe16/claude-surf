@@ -26,8 +26,8 @@ gh --version 2>/dev/null
 # GitHub Auth
 gh auth status 2>/dev/null
 
-# Linear MCP Server
-cat ~/.mcp.json 2>/dev/null | grep -i linear
+# Linear MCP Server (hosted connector)
+claude mcp list 2>/dev/null | grep -i linear
 
 # Projects directory
 [ -d "$HOME/Projects" ] && echo "Projects dir exists"
@@ -35,6 +35,8 @@ cat ~/.mcp.json 2>/dev/null | grep -i linear
 # Homebrew (needed for installs)
 brew --version 2>/dev/null
 ```
+
+Also look at the tools available in this session. If Linear MCP tools are listed, the connector is already working — however it was added (for example, as a connector on the user's Claude account) — and only the old-setup check at the end of Step 4 still applies.
 
 ### Step 2: Report Findings and Confirm
 
@@ -94,7 +96,17 @@ mkdir -p "$HOME/Projects"
 
 ### Step 4: Set Up Linear MCP Server
 
-This is REQUIRED for /robot-surf. Walk the user through getting their Linear API key:
+This is REQUIRED for /robot-surf. Use Linear's hosted MCP server, which signs in with OAuth in the browser. There is no API key to create, paste, or store.
+
+**If Linear tools are already available in the session** (for example, the user enabled the Linear connector on their Claude account): there is nothing to add or sign in to — go straight to the old-setup check at the end of this step.
+
+Otherwise, add the server at user scope so it's available in every project:
+
+```bash
+claude mcp add --transport http --scope user linear https://mcp.linear.app/mcp
+```
+
+Then show the user how to sign in. This part is interactive — only they can complete it:
 
 ```
 ═══════════════════════════════════════════════════════════════
@@ -103,41 +115,32 @@ This is REQUIRED for /robot-surf. Walk the user through getting their Linear API
 
   Robot-surf requires Linear MCP server to fetch ticket details.
 
-  Step 1: Get your Linear API key
-  ─────────────────────────────────────
-  1. Visit: https://linear.app/settings/api
-  2. Click "Personal API keys" section
-  3. Click "Create key" or "New key"
-  4. Name it "Claude Surf" (or similar)
-  5. Copy the generated key (starts with lin_api_)
+  The hosted Linear server has been added. To connect it to
+  your Linear workspace:
 
-  Step 2: Provide the key
+  Step 1: Open the MCP menu
+  ─────────────────────────────────────
+  Run /mcp in Claude Code.
+  (If "linear" isn't listed yet, restart Claude Code first.)
+
+  Step 2: Sign in
   ───────────────────────
-  Paste your Linear API key below when prompted.
+  Select "linear", choose Authenticate, and approve access
+  in the browser window that opens.
+
+  Nothing to copy or paste: sign-in is OAuth, and no API key
+  is written to disk.
 
 ═══════════════════════════════════════════════════════════════
 ```
 
-After getting the API key from the user, create or update ~/.mcp.json:
+**Always check for an older setup**, whether or not anything was just added. Earlier versions of this skill wrote a Linear entry with an API key into `~/.mcp.json`. That setup no longer works — it points at Linear's retired `/sse` endpoint — but the key is still sitting in the file. Check for it without printing the file:
 
-**If ~/.mcp.json doesn't exist:**
-Create it with:
-```json
-{
-  "mcpServers": {
-    "linear": {
-      "type": "sse",
-      "url": "https://mcp.linear.app/sse",
-      "env": {
-        "LINEAR_API_KEY": "<user-provided-key>"
-      }
-    }
-  }
-}
+```bash
+grep -q "mcp.linear.app/sse" ~/.mcp.json 2>/dev/null && echo "Old Linear entry found in ~/.mcp.json"
 ```
 
-**If ~/.mcp.json exists:**
-Read the existing file, merge the linear server config, and write it back. Be careful not to overwrite other MCP servers.
+If it's there, tell the user, and recommend they remove the `linear` entry and revoke the old key in Linear's API settings. Offer to remove the entry for them; if they agree, leave every other MCP server in the file untouched. Never print, copy, or reuse the key.
 
 ### Step 5: Verify Installation
 
@@ -150,9 +153,11 @@ echo "Verifying installation..."
 git --version
 gh --version
 gh auth status
-cat ~/.mcp.json 2>/dev/null | grep -i linear && echo "Linear MCP: configured" || echo "Linear MCP: missing"
+claude mcp list 2>/dev/null | grep -i linear && echo "Linear MCP: configured" || echo "Linear MCP: missing"
 [ -d "$HOME/Projects" ] && echo "Projects directory: OK"
 ```
+
+"Configured" means the server is added; it isn't signed in until the user finishes the `/mcp` step. Once they have, Linear tools appear in the session.
 
 ### Step 6: Final Report
 
@@ -164,7 +169,7 @@ cat ~/.mcp.json 2>/dev/null | grep -i linear && echo "Linear MCP: configured" ||
   Installed & Configured:
   ✓ GitHub CLI (gh)
   ✓ GitHub authentication
-  ✓ Linear MCP server (configured in ~/.mcp.json)
+  ✓ Linear MCP server (hosted connector — sign in with /mcp)
   ✓ Projects directory
 
 ═══════════════════════════════════════════════════════════════
@@ -180,15 +185,17 @@ cat ~/.mcp.json 2>/dev/null | grep -i linear && echo "Linear MCP: configured" ||
     /robot-surf ENG-123
 
 ═══════════════════════════════════════════════════════════════
-  CONFIGURATION FILES
+  CONFIGURATION
 ═══════════════════════════════════════════════════════════════
 
-  Linear MCP: ~/.mcp.json
-  - Configured with your Linear API key
+  Linear MCP: hosted server at https://mcp.linear.app/mcp
+  - Signs in with OAuth (run /mcp) — no API key stored on disk
   - Used by /robot-surf to fetch ticket details
 
 ═══════════════════════════════════════════════════════════════
 ```
+
+If the user hasn't finished the Linear sign-in yet, show `/robot-surf` as waiting on that step instead of Ready.
 
 ## Error Handling
 
@@ -197,13 +204,13 @@ cat ~/.mcp.json 2>/dev/null | grep -i linear && echo "Linear MCP: configured" ||
 | Homebrew not installed | Provide install command, ask user to run manually |
 | gh auth fails | Explain how to retry manually with `gh auth login` |
 | Permission denied | Suggest fixing permissions or check file paths |
-| Linear API key invalid | Ask user to verify key from https://linear.app/settings/api |
-| MCP config malformed | Validate JSON syntax before writing |
+| `claude mcp add` says the server already exists | It's already added — go straight to the `/mcp` sign-in |
+| Linear sign-in fails or has expired | Ask the user to run `/mcp`, select linear, and authenticate again |
 
 ## Notes
 
 - Always ask before installing anything
-- Interactive commands (gh auth) require user input
-- Linear API key is stored in ~/.mcp.json - user must consent to this
+- Interactive commands (gh auth, the Linear sign-in in `/mcp`) require user input
+- Never ask the user for a Linear API key, and never write one to a file — the hosted connector signs in with OAuth
 - The Linear MCP server uses the official remote server (no local dependencies)
 - If something fails, continue with other items and report at end

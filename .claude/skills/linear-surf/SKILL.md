@@ -1,12 +1,14 @@
 ---
 name: linear-surf
-description: Deep planning tool that creates comprehensive, agent-ready Linear tickets via MCP. Enters question mode to explore requirements, examines the codebase for patterns, and produces cleanly scoped tickets per area ([Web], [Backend], [iOS], [Admin]). Usage: /linear-surf <description>
+description: Deep planning tool that creates comprehensive, agent-ready Linear tickets via MCP. Enters question mode to explore requirements, examines the codebase for patterns, and produces cleanly scoped tickets per area ([Web], [Backend], [iOS], [Admin]) as sub-issues of one parent epic, linked by blockedBy so /robot-surf-fan can build them in order. Usage: /linear-surf <description>
 allowed-tools: Bash, Read, Glob, Grep, WebFetch
 ---
 
 # Linear Surf — Deep Ticket Planning
 
 Creates comprehensive, well-scoped Linear tickets through a structured question-and-answer process. Designed so another agent (like /robot-surf) can pick up the ticket and implement it cleanly — no ambiguity, no guessing, no scope creep.
+
+Every run produces **one parent epic** with the scoped tickets as its **sub-issues**, and writes the order they must land in as **blockedBy** relations. That is exactly the input `/robot-surf-fan` needs, so the plan can be handed straight to it: `/robot-surf-fan <epic-id>`.
 
 ## Philosophy
 
@@ -17,6 +19,7 @@ A great ticket:
 - Specifies WHAT, WHY, and HOW — but leaves room for engineering judgment within those constraints
 - Includes explicit acceptance criteria and out-of-scope boundaries
 - Anticipates edge cases and failure modes before implementation begins
+- Declares what it waits on: a real `blockedBy` relation for every ticket that must land first, not a sentence buried in the description
 
 ## Ticket Scopes
 
@@ -27,7 +30,9 @@ A great ticket:
 | `[iOS]` | Native iOS app — screens, navigation, Swift/SwiftUI work |
 | `[Admin]` | Operational work — API keys, deployment, infrastructure, config |
 
-For full-stack features, create **one ticket per area** and link them as related. Never combine areas into a single ticket.
+For full-stack features, create **one ticket per area**, all as sub-issues of the same parent epic, and link each ticket to the ones it depends on with `blockedBy`. Never combine areas into a single ticket.
+
+The parent epic is not a scope and is never implemented itself — it is the container that groups the scoped tickets. Title it `[Epic] <feature name>`.
 
 Rarely, other scopes are acceptable (e.g., `[Docs]`, `[Analytics]`, `[Design]`) — use sparingly.
 
@@ -695,6 +700,8 @@ questions:
 
 Then ask as plain text:
 - **E1 (always):** "What should explicitly NOT be done in this ticket? List things out of scope — this protects the implementing agent from scope creep."
+- **E2 (if more than one ticket will be created):** propose the order yourself, then ask the user to confirm or correct it: "Here's the order I think these have to land in: [e.g., Backend first, then Web and iOS, which both call the new API]. Is that right? And are there any two that should not be built at the same time because they edit the same files?"
+- **E3 (if the user picked "Blocked by another ticket" or "Blocks another ticket" above):** "Which ticket(s)? Give me the Linear IDs." You need them to set the relations in Step 7.
 
 Wait for the user to answer. Then proceed to drafting.
 
@@ -707,8 +714,56 @@ After collecting all answers, draft the ticket(s). Do not create them yet — sh
 - Multiple areas = one ticket per area, cross-referenced
 - Never mix areas in a single ticket
 - Title format: `[Area] <Action verb> <brief noun phrase>` (e.g., `[Backend] Add user profile update API`, `[Web] Build user profile editing UI`)
+- Every ticket is a sub-issue of **one parent epic**, drafted first — even when there is only one ticket, so follow-up tickets have somewhere to go and the hand-off to `/robot-surf-fan` is always the same
+- Tickets don't have Linear IDs yet, so refer to siblings as `Ticket <N>` in the drafts. Step 7 swaps in the real IDs.
 
-For each ticket, produce the following structure:
+#### Dependency plan
+
+Before writing the drafts, work out how the tickets depend on each other. This is what `/robot-surf-fan` turns into waves, so get it right here rather than leaving it to be fixed by hand in Linear:
+
+- **Blocked by** — Ticket B is blocked by Ticket A when B cannot be implemented or merged until A is merged (B calls an endpoint A adds, B reads a column A migrates, B imports a component A creates). Record every such edge. "Related" is not a dependency and does not order anything.
+- **Only real dependencies.** Each edge pushes a ticket into a later wave. If two tickets can be built at the same time against a contract both descriptions spell out, leave them unblocked.
+- **No cycles.** If A waits on B and B waits on A, the split is wrong — move the shared piece into its own ticket that both are blocked by.
+- **Do not run alongside** — two tickets that don't depend on each other but would edit the same files (a shared config, a generated schema, a global stylesheet) should not be built in parallel. Record the pair; it goes in both tickets' DEPENDENCIES section in the exact wording shown in the template below.
+- **Existing tickets** — blockers the user named in Phase 3 that already exist in Linear are part of the plan too. Keep their IDs. A ticket blocked by an existing ticket that isn't done yet will not be built by `/robot-surf-fan` until it is — and neither will any ticket that depends on it — so show those as "Blocked until <ID> is done" rather than in a wave.
+
+Start with the epic draft:
+
+```
+═══════════════════════════════════════════════════════════════
+  EPIC DRAFT
+═══════════════════════════════════════════════════════════════
+
+TITLE
+  [Epic] <Feature name>
+
+OVERVIEW
+  What the whole feature is and why it matters. 2–4 sentences.
+  The epic is a container — it is never implemented itself.
+
+TICKETS
+  1. [Backend] Add user profile update API
+  2. [Web] Build user profile editing UI
+  3. [iOS] Build profile editing screen
+
+DEPENDENCY ORDER
+  Ticket 2 is blocked by Ticket 1
+  Ticket 3 is blocked by Ticket 1
+  Ticket 2 and Ticket 3: do not run alongside (both touch the
+  shared API client)
+
+  Expected waves:
+    Wave 1: Ticket 1
+    Wave 2: Ticket 2
+    Wave 3: Ticket 3
+
+HOW TO BUILD
+  /robot-surf-fan <epic-id>   (filled in after creation)
+
+═══════════════════════════════════════════════════════════════
+```
+
+Then, for each ticket, produce the following structure:
 
 ---
 
@@ -820,8 +875,11 @@ OUT OF SCOPE
   - [thing 2]
 
 DEPENDENCIES
-  - Blocked by: [ticket IDs or "none"]
-  - Blocks: [ticket IDs or "none"]
+  - Parent: [the epic]
+  - Blocked by: [Ticket <N> / existing ticket IDs, or "none"]
+  - Blocks: [Ticket <N> / existing ticket IDs, or "none"]
+  - Parallelism: do not run alongside Ticket <N> — both touch
+    [the shared files or area]   (omit this line if no constraint)
   - Related: [ticket IDs or "none"]
   - External: [third-party dependencies or "none"]
 
@@ -841,6 +899,10 @@ CODEBASE NOTES
 
 Repeat the full block for each ticket.
 
+The **Blocked by** / **Blocks** lines are for the human reader; the ordering that tools act on is the `blockedBy` relation set in Step 7. The two must agree.
+
+The **Parallelism** line is different: there is no Linear relation for it, so the description is the only place it lives. `/robot-surf-fan` finds it by scanning descriptions for the phrase `do not run alongside` next to another ticket's ID, so keep that phrase word for word, name the other ticket, and write the line into **both** tickets of the pair.
+
 ### Step 6: Review & Confirmation
 
 After displaying all drafts:
@@ -850,13 +912,15 @@ After displaying all drafts:
   REVIEW
 ═══════════════════════════════════════════════════════════════
 
-  I've drafted <N> ticket(s) above.
+  I've drafted 1 epic and <N> ticket(s) above.
 
-  Review each section carefully. You can:
+  Review each section carefully — including the DEPENDENCY ORDER
+  in the epic, which decides what gets built first. You can:
     1. Approve and create  → reply "create" or "looks good"
     2. Modify a section    → "change [section] to [new content]"
     3. Add missing detail  → "also add [detail] to ticket [N]"
-    4. Start over          → "restart"
+    4. Change the order    → "ticket [N] doesn't need to wait for [M]"
+    5. Start over          → "restart"
 
   Before I create these, I need:
     • Linear team name   → e.g., "Engineering", "Mobile", "Platform"
@@ -866,30 +930,84 @@ After displaying all drafts:
 ═══════════════════════════════════════════════════════════════
 ```
 
-Handle iterative edits — apply user's changes to the draft, re-display affected sections, and ask for final approval before creating.
+Handle iterative edits — apply user's changes to the draft, re-display affected sections, and ask for final approval before creating. If a change adds, removes, or re-orders tickets, redo the dependency plan (check again that it has no cycles) and re-display the epic's DEPENDENCY ORDER.
 
-### Step 7: Create Tickets via Linear MCP
+### Step 7: Create the Epic and Tickets via Linear MCP
 
-Once the user approves, create each ticket using the Linear MCP server.
+Once the user approves, create the epic and every ticket using the Linear MCP server.
 
-For each ticket:
+#### 7a. Find the Linear tools this session actually has
 
-1. Find the team:
-   - Call `mcp__linear__list_teams` to list available teams
-   - Match the user's team name (case-insensitive fuzzy match)
-   - If ambiguous, list options and ask user to confirm
+Linear has renamed its MCP tools before, and the prefix in front of each name depends on how the server was added (for example `mcp__linear__CreateIssue`). So don't call a name from memory, and don't treat the names in this file as guaranteed: look at the Linear tools available in this session, read the input schema of the ones you're about to use, and choose by **capability**.
 
-2. Create the issue with `mcp__linear__save_issue`:
+| Capability needed | Tool on the hosted Linear MCP server (as of December 2026) |
+|-------------------|-------------------------------------------------------------|
+| List teams | `ListTeams` |
+| Identify the current user (assignee "me") | `GetCurrentUser` |
+| Find a user or an existing ticket by name | `SearchEntities` |
+| Read an issue with its parent, sub-issues and relations | `RetrieveEntities` |
+| List issues by filter (e.g., by parent) | `ListIssues` |
+| List projects | `ListProjects` |
+| See which fields and filters an entity type has | `DescribeEntityTypes` |
+| Create an issue with a parent and relations | `CreateIssue` — accepts `parent: {id}` and `relationships: [{isBlockedBy: <uuid>}]` |
+| Change an issue after creation (description, parent, relations) | `UpdateIssue` |
+
+If a name in the table isn't in the session, find the tool that does the same job and use that. If a capability is missing altogether:
+
+- **No Linear tools at all** → stop and tell the user to run `/prep-surf`.
+- **The create tool takes no parent, or no blocking relation** → create the issues, then set the parent / relation with the update tool.
+- **No way at all to set a parent or a blocking relation** → tell the user before creating anything. Do not quietly fall back to "related": `/robot-surf-fan` orders tickets only by blocking relations. If the user still wants the tickets, create them, then list exactly which sub-issue and blocked-by links to add by hand.
+
+#### 7b. Resolve team, assignee, and cycle
+
+- **Team:** list the available teams and match the user's team name (case-insensitive fuzzy match). If ambiguous, list options and ask user to confirm.
+- **Assignee:** "me" → the current user; a username → search for the user; "unassigned" → omit.
+- **Cycle:** "current sprint" / "next sprint" → the create tool may accept the current or next cycle directly (check its schema); otherwise look up the team's cycles. "none" → omit.
+- **Existing tickets in the dependency plan:** retrieve each one and keep its UUID — relations take UUIDs, not IDs like `ENG-123`.
+
+#### 7c. Create the epic first
+
+Create one issue:
+   - `title`: `[Epic] <Feature name>`
+   - `team`: resolved team
+   - `description`: The epic draft (OVERVIEW, TICKETS, DEPENDENCY ORDER, HOW TO BUILD)
+   - `priority`, `assignee`, `cycle`: Same values as the tickets below
+
+Keep **both** identifiers that come back: the UUID (what `parent` and relations take) and the human-readable ID such as `ENG-455` (what goes in descriptions and in the fan command).
+
+#### 7d. Create each ticket as a sub-issue, blockers first
+
+Sort the tickets so that each one comes after every ticket that blocks it. (If that's impossible, the plan has a cycle — go back to the dependency plan in Step 5.) Then, for each ticket in that order, create the issue with:
    - `title`: Full scoped title (e.g., `[Backend] Add user profile update API`)
-   - `team`: resolved team ID
-   - `description`: Full markdown body from the draft (OVERVIEW through CODEBASE NOTES)
-   - `priority`: Map from user's Phase 1 answer: Urgent=1, High=2, Normal=3, Low=4
-   - `assignee`: If specified — "me", username, or omit for unassigned
-   - `cycle`: If specified — "current sprint" → look up current cycle via `mcp__linear__list_cycles`
+   - `team`: resolved team
+   - `description`: Full markdown body from the draft (OVERVIEW through CODEBASE NOTES), with the `Parent` line set to the epic's ID and every `Ticket <N>` that already exists replaced by its real ID
+   - `priority`: Map from user's Phase 1 answer: Urgent=1, High=2, Normal=3 (Linear calls it Medium), Low=4
+   - `assignee`: If specified
+   - `cycle`: If specified
+   - `parent`: The epic's UUID — this is what makes the ticket a sub-issue
+   - blocked-by relations: One per blocker, each carrying the blocker's UUID — sibling tickets created earlier in this loop and existing tickets from 7b alike
 
-3. After all tickets are created, link related ones:
-   - If multiple tickets were created for the same request, link them with `relatedTo`
-   - Use `mcp__linear__save_issue` with `relatedTo: [id1, id2]` to set the relation
+Because blockers are created first, every UUID a ticket needs already exists when the ticket is created.
+
+Get the direction right: the blocked-by relation goes on the ticket that **waits** and points at the ticket that must land **first**.
+
+If the user said a new ticket *blocks* an existing one, the existing ticket is the one that waits. Make the existing ticket blocked by the new one: either give the new ticket a "blocks" relation pointing at the existing ticket's UUID (`isBlocking` on the hosted server as of December 2026), or update the existing ticket so it is blocked by the new ticket's UUID. If you update the existing ticket, check in the tool's schema whether relations are added to or replace the ones already there, so none of its other relations are lost.
+
+#### 7e. Fill in the IDs that didn't exist yet
+
+- **Ticket descriptions:** any description that still says `Ticket <N>` names a sibling created after it — usually the first half of a "do not run alongside" pair. Update it with the real ID. When this is done, every Parallelism line reads like `do not run alongside ENG-458 — both touch the shared API client`, in both tickets of the pair.
+- **Epic description:** replace the ticket numbers under TICKETS and DEPENDENCY ORDER with real IDs, and put the real command under HOW TO BUILD.
+
+#### 7f. Verify before reporting
+
+Read the result back from Linear instead of trusting the create calls:
+
+- The epic's sub-issues are exactly the tickets just created.
+- Each ticket's blocked-by relations match the dependency plan — none missing, none pointing the wrong way.
+- Each existing ticket that a new ticket blocks now shows the new ticket as its blocker.
+- No description still contains `Ticket <N>`.
+
+Fix whatever is off. If something can't be fixed, say so in the report rather than printing a clean success.
 
 ### Step 8: Report Success
 
@@ -898,20 +1016,43 @@ For each ticket:
   TICKETS CREATED
 ═══════════════════════════════════════════════════════════════
 
-  ✓ [Backend] Add user profile update API
-    → ENG-456  https://linear.app/...
+  ✓ [Epic] User profile editing
+    → ENG-455  https://linear.app/...
 
-  ✓ [Web] Build user profile editing UI
-    → ENG-457  https://linear.app/...
+    ✓ [Backend] Add user profile update API
+      → ENG-456  https://linear.app/...
 
-  Both tickets are linked as related issues.
+    ✓ [Web] Build user profile editing UI
+      → ENG-457  https://linear.app/...
+      blocked by ENG-456 · do not run alongside ENG-458
 
-  Next steps:
-    /robot-surf ENG-456   → implement the backend ticket
-    /robot-surf ENG-457   → implement the web ticket
+    ✓ [iOS] Build profile editing screen
+      → ENG-458  https://linear.app/...
+      blocked by ENG-456 · do not run alongside ENG-457
+
+  All 3 tickets are sub-issues of ENG-455.
+
+  Expected waves:
+    Wave 1: ENG-456
+    Wave 2: ENG-457
+    Wave 3: ENG-458
+
+  Or build one ticket on its own:   /robot-surf ENG-456
+  Preview the wave plan first:      /robot-surf-fan ENG-455 --dry-run
+
+  Next step — build the whole epic in dependency order:
+
+    /robot-surf-fan ENG-455
 
 ═══════════════════════════════════════════════════════════════
 ```
+
+The report always ends with the `/robot-surf-fan <epic-id>` command, with the real epic ID filled in, on a line of its own so it can be copied as is. Print it even when the epic has a single ticket.
+
+Two cases change what goes above the command:
+
+- **A ticket waits on an existing ticket that isn't done.** List it, and every ticket that depends on it, under "Blocked until <ID> is done" instead of in a wave — the fan won't run them until then.
+- **A sub-issue or blocked-by link could not be set** (Step 7a). List the missing links under "Add these links in Linear first:" directly above the command. Without them the fan would build in the wrong order, or mistake the epic for a single ticket.
 
 ---
 
@@ -923,7 +1064,11 @@ For each ticket:
 | Linear MCP not configured | Tell user to run `/prep-surf` to set it up |
 | Team not found | List all available teams, ask user to pick |
 | Cycle/sprint not found | List cycles, ask user to confirm |
+| A Linear tool named in Step 7 isn't available | Use the session's tool with the same capability (Step 7a) |
+| Parent or blocking relation can't be set | Tell the user which links to add by hand; never substitute "related" |
+| Dependency plan has a cycle | Don't create anything; re-split the tickets with the user (Step 5) |
 | Ticket creation fails | Show the Linear error, offer to retry |
+| Creation fails partway through | Report what already exists (with IDs); on retry, continue from the first missing ticket instead of creating duplicates |
 | Not in a git repo | Skip codebase exploration, note it in the ticket |
 
 ## Notes
@@ -937,3 +1082,5 @@ For each ticket:
 - Keep out-of-scope sections sharp — they protect the implementing agent from rabbit holes
 - For [Admin] tickets, the acceptance criteria should be verifiable steps, not just "it's done"
 - Multiple small, scoped tickets are always better than one large mixed ticket
+- The epic, the sub-issue links, and the `blockedBy` relations are part of the deliverable, not decoration — `/robot-surf-fan <epic-id>` reads them to decide what to build and in what order
+- Linear MCP tool names change between server versions — check what the session offers and pick by capability (Step 7a) rather than hard-coding a name
