@@ -79,7 +79,7 @@ Visual dashboard for managing worktrees - [download latest release](https://gith
 |-------|-------------|
 | `/check-surf` | Check if gh, Linear MCP server, etc. are installed |
 | `/prep-surf` | Install missing prerequisites (gh, Linear MCP server, etc.) |
-| `/global-surf` | Copy all agents and skills to `~/.claude/` for global use |
+| `/global-surf` | Copy all agents and skills to `~/.claude/` for global use (never touches your `settings.json`) |
 | `/solo-surf <branch> [terminal]` | Create git worktree + open new terminal with Claude |
 | `/robot-surf <ticket-id>` | Autonomous: Linear ticket → planned implementation → PR with code review |
 | `/robot-surf-prompt "task"` | Autonomous: Freeform task → planned implementation → PR with code review |
@@ -109,10 +109,10 @@ Skills are slash commands that teach Claude how to do specific workflows.
 |-------|--------------|
 | **check-surf** | Checks for git, gh CLI, Linear MCP server, terminal apps |
 | **prep-surf** | Installs gh via Homebrew, configures Linear MCP server, handles auth |
-| **global-surf** | Copies agents + skills to ~/.claude/ for use in any project |
+| **global-surf** | Copies agents + skills to ~/.claude/ for use in any project. Only writes the agents and skills it owns; never overwrites `~/.claude/settings.json` (suggested permissions are printed for you to add) |
 | **solo-surf** | Creates git worktree, copies .env files, opens terminal with Claude |
 | **robot-surf** | Full automation: fetch Linear ticket → assess complexity → plan (if needed) → implement → PR → CI → code review → done |
-| **robot-surf-prompt** | Full automation from freeform prompt: assess complexity → plan (if needed) → implement → PR → CI → code review → done |
+| **robot-surf-prompt** | Full automation from freeform prompt: assess complexity → plan (if needed) → implement → PR → CI → code review → done. A thin wrapper over the same core as robot-surf |
 
 ### The Robot-Surf Loop
 
@@ -135,6 +135,8 @@ Skills are slash commands that teach Claude how to do specific workflows.
 │ 10. Report: "PR ready for review"            │
 └──────────────────────────────────────────────┘
 ```
+
+Both commands run one shared workflow, `.claude/skills/robot-surf/CORE.md`. `/robot-surf` resolves a Linear ticket into the core's inputs; `/robot-surf-prompt` turns a prompt into the same inputs. New branches start from the repo's default branch, which is detected (`origin/HEAD`, falling back to `gh repo view`) rather than assumed. The live status file the desktop app reads is written by one helper, `.claude/skills/robot-surf/scripts/write-status.sh`.
 
 ---
 
@@ -170,8 +172,14 @@ claude-surf/
 │       ├── prep-surf/
 │       ├── global-surf/
 │       ├── solo-surf/
+│       ├── linear-surf/
 │       ├── robot-surf/
-│       └── robot-surf-prompt/
+│       │   ├── SKILL.md          # Linear ticket front end
+│       │   ├── CORE.md           # shared workflow (robot-surf + robot-surf-prompt)
+│       │   └── scripts/
+│       │       └── write-status.sh   # writes the live status file
+│       ├── robot-surf-prompt/    # thin wrapper over robot-surf/CORE.md
+│       └── robot-surf-fan/
 ├── app/                  # Electron desktop app (WIP)
 │   ├── src/
 │   │   ├── main/         # Main process

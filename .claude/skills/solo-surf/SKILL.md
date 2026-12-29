@@ -38,8 +38,17 @@ Then execute the following steps:
 ### Step 1: Setup Variables
 
 ```bash
+# Detect the default branch (never assume its name)
+MAIN_BRANCH="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
+if [ -z "$MAIN_BRANCH" ]; then
+    MAIN_BRANCH="$(gh repo view --json defaultBranchRef -q '.defaultBranchRef.name' 2>/dev/null)"
+fi
+if [ -z "$MAIN_BRANCH" ]; then
+    echo "Error: Could not detect the default branch. Try: git remote set-head origin --auto"
+    exit 1
+fi
+
 # Get repo info
-MAIN_BRANCH="master"  # Change to "main" if needed
 MAIN_REPO_DIR="$(git rev-parse --show-toplevel)"
 REPO_NAME=$(basename "$MAIN_REPO_DIR")
 WORKTREE_BASE_DIR="${HOME}/Projects"
@@ -69,7 +78,7 @@ if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
     # Checkout existing remote branch
     git worktree add "$WORKTREE_DIR" "$BRANCH_NAME"
 else
-    # Create new branch from main
+    # Create new branch from the default branch
     git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "$MAIN_BRANCH"
 fi
 ```
@@ -121,36 +130,37 @@ EOF
 
 ### Step 6: Open Terminal with Claude
 
-Based on terminal preference:
+First write the live status file, once, whichever terminal is used. It is written by the
+shared helper script that ships with the robot-surf skill (`scripts/write-status.sh`), so
+the file's shape is defined in one place:
+
+```bash
+# Find the status helper (installed copy first, then a claude-surf checkout)
+STATUS_HELPER=""
+for f in "$HOME/.claude/skills/robot-surf/scripts/write-status.sh" "$MAIN_REPO_DIR/.claude/skills/robot-surf/scripts/write-status.sh"; do
+    if [ -f "$f" ]; then
+        STATUS_HELPER="$f"
+        break
+    fi
+done
+
+if [ -n "$STATUS_HELPER" ]; then
+    bash "$STATUS_HELPER" --dir "$WORKTREE_DIR" --message "Coding..."
+else
+    echo "Status helper not found - skipping live status (run /global-surf to install it)"
+fi
+```
+
+Then open the terminal, based on terminal preference:
 
 **For Hyper:**
 ```bash
-# Write status file before opening
-cat > "$WORKTREE_DIR/.claude-surf-status.json" <<EOF
-{
-  "status": "active",
-  "lastActive": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-  "pid": $$,
-  "statusMessage": "Coding..."
-}
-EOF
-
 open -a Hyper "$WORKTREE_DIR"
 echo "Opened Hyper at $WORKTREE_DIR - run 'claude' to start"
 ```
 
 **For iTerm:**
 ```bash
-# Write status file before opening
-cat > "$WORKTREE_DIR/.claude-surf-status.json" <<EOF
-{
-  "status": "active",
-  "lastActive": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-  "pid": $$,
-  "statusMessage": "Coding..."
-}
-EOF
-
 osascript -e "
 tell application \"iTerm\"
     create window with default profile
@@ -163,16 +173,6 @@ end tell
 
 **For Terminal:**
 ```bash
-# Write status file before opening
-cat > "$WORKTREE_DIR/.claude-surf-status.json" <<EOF
-{
-  "status": "active",
-  "lastActive": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-  "pid": $$,
-  "statusMessage": "Coding..."
-}
-EOF
-
 osascript -e "
 tell application \"Terminal\"
     do script \"cd '$WORKTREE_DIR' && claude\"
@@ -192,7 +192,8 @@ Tell the user:
 
 ## Notes
 
-- If the main branch is `main` instead of `master`, adjust the `MAIN_BRANCH` variable
+- New branches start from the repository's default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
+- The live status file is written by the robot-surf skill's `scripts/write-status.sh`; if that helper is not installed, the status write is skipped and the dashboard shows no live status for the worktree
 - The worktree is created at `~/Projects/<repo>-<branch>` (slashes in branch names are converted to dashes)
 - Example: branch `feature/auth` → `~/Projects/myrepo-feature-auth`
 - The new Claude session starts fresh with no context from the current session
