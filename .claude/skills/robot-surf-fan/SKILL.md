@@ -244,7 +244,7 @@ context):
 >
 > Workflow:
 > 1. Create your worktree from the latest default branch:
->    `cd <repo> && git fetch origin && git worktree add -b <gitBranchName> <repo>-<short-id> origin/<default-branch>`
+>    `cd <repo> && git fetch origin && git worktree add --no-track -b <gitBranchName> <repo>-<short-id> origin/<default-branch>`
 >    then install deps in the worktree (worktrees don't share node_modules / venvs).
 > 2. Assess complexity (staff-engineer-planner). If COMPLEX, plan (Plan agent; retry once
 >    on transient API errors, else synthesize the plan yourself).

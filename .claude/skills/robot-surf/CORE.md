@@ -141,10 +141,12 @@ cat > "$WORKTREE_DIR/.claude-surf-meta.json" <<EOF
 EOF
 ```
 
-Fill the placeholders in as literal text. Keep the file valid JSON (escape double quotes,
-backslashes and newlines in the values), and because the heredoc is unquoted, also
-backslash-escape any `$` or backtick character in a title or prompt so the shell does not
-expand it.
+Fill the placeholders in as literal text and keep the file valid JSON: escape double
+quotes and newlines in the values. The heredoc is unquoted, so the shell still reads
+backslashes, `$` and backticks: put a backslash before any `$` or backtick character in a
+title or prompt so the shell does not expand it, and write each literal backslash as four
+(the shell halves them, and JSON halves them again). After writing, check that the file
+parses as JSON.
 
 Report:
 ```
