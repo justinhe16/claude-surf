@@ -529,8 +529,8 @@ Verification: VERIFY: FAIL (<the repo's verify skill | no verify skill in this r
 Failing criteria:
 <the rows marked fail in the newest verification table, with their evidence>
 
-Code review was not requested. Please look at the failing criteria, then fix them
-manually or re-run /<SOURCE>.
+The PR was not announced as ready for review. Please look at the failing criteria,
+then fix them manually or re-run /<SOURCE>.
 ```
 
 ### Core step `review`: Spawn Code Reviewer Agent
@@ -743,7 +743,7 @@ After software-engineer completes, return to polling (go back to the start of `h
 <KIND>: <TASK_ID>
 PR: <pr-url>
 Status: <MERGED or CLOSED>
-Verification: <result line of the newest verify run>
+Verification: <result line of the newest verify run>, checked at commit <short SHA>
 
 Total human feedback rounds: <iteration-count>
 
@@ -762,7 +762,7 @@ git worktree remove <worktree-dir>
 <KIND>: <TASK_ID>
 PR: <pr-url>
 Status: Still open, awaiting review
-Verification: <result line of the newest verify run>
+Verification: <result line of the newest verify run>, checked at commit <short SHA>
 
 Reason: <Timeout after 2 hours / Maximum iterations reached>
 
@@ -801,6 +801,7 @@ Input errors (missing ticket ID, vague prompt, ticket not fetchable) belong to t
 - Simple tasks skip detailed planning and go straight to implementation
 - After CI is green and before code review, every acceptance criterion is checked and the table is posted on the PR as a comment headed Verification. The target repo's `.claude/skills/verify/SKILL.md` does the checking when there is one; without one the run still continues and says `no verify skill in this repo`
 - A failed verification gets at most two fix rounds; after that the run stops without requesting review
+- Fixes made for human review feedback are not verified again, so the closing reports name the commit that the newest verification checked
 - The workflow creates the worktree but operates within it (slashes in branch names are converted to dashes)
 - New branches start from the freshly fetched remote default branch, detected from `origin/HEAD` (falling back to `gh repo view`); no branch name is hard-coded
 - All git operations happen on the feature branch, never on the default branch
