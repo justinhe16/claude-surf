@@ -6,64 +6,136 @@ allowed-tools: Bash, Read, Glob
 
 # Install Claude-Surf Globally
 
-Copies all claude-surf agents and skills to your global Claude configuration (`~/.claude/`), making them available across all projects.
+Copies the claude-surf agents and skills to your global Claude configuration (`~/.claude/`), making them available across all projects.
+
+It copies skills and agents only. It never writes `~/.claude/settings.json`, so your own
+permission rules, auto mode rules, hooks and model choice stay exactly as they are.
+
+## What this skill owns
+
+Only the names below are ever created or updated under `~/.claude/`. Everything else there
+is yours and is never touched or removed.
+
+**Agents** (`~/.claude/agents/<name>.md`):
+- orchestrator
+- staff-engineer-planner
+- software-engineer
+- code-reviewer
+
+**Skills** (`~/.claude/skills/<name>/`):
+- solo-surf
+- robot-surf (includes `CORE.md` and `scripts/write-status.sh`)
+- robot-surf-fan
+- robot-surf-prompt
+- check-surf
+- prep-surf
+- linear-surf
 
 ## Instructions
 
 When invoked, execute these steps:
 
-### Step 1: Create Global Directories
+### Step 1: Confirm You Are in a claude-surf Checkout
 
 ```bash
-mkdir -p ~/.claude/agents
-mkdir -p ~/.claude/skills
+SURF_REPO="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "$SURF_REPO" ] || [ ! -f "$SURF_REPO/.claude/skills/global-surf/SKILL.md" ]; then
+    echo "Error: Run /global-surf from inside a claude-surf checkout."
+    exit 1
+fi
 ```
 
-### Step 2: Copy Agents
+Steps 3 to 5 use `SURF_REPO`. Shell variables do not carry over from one command run to
+the next, so either run Steps 1 to 6 as one script, or write the resolved path out in each
+later command.
+
+### Step 2: Create Global Directories
 
 ```bash
-cp .claude/agents/*.md ~/.claude/agents/
+mkdir -p "$HOME/.claude/agents"
+mkdir -p "$HOME/.claude/skills"
 ```
 
-### Step 3: Copy Skills
+### Step 3: Copy Agents
 
-Copy each skill directory (except global-surf itself, since it's only needed in this repo):
+Copy the owned agents by name:
 
 ```bash
-cp -r .claude/skills/solo-surf ~/.claude/skills/
-cp -r .claude/skills/robot-surf ~/.claude/skills/
-cp -r .claude/skills/robot-surf-fan ~/.claude/skills/
-cp -r .claude/skills/robot-surf-prompt ~/.claude/skills/
-cp -r .claude/skills/check-surf ~/.claude/skills/
-cp -r .claude/skills/prep-surf ~/.claude/skills/
-cp -r .claude/skills/linear-surf ~/.claude/skills/
+for agent in orchestrator staff-engineer-planner software-engineer code-reviewer; do
+    cp "$SURF_REPO/.claude/agents/$agent.md" "$HOME/.claude/agents/$agent.md"
+done
 ```
 
-### Step 4: Copy Settings
+### Step 4: Copy Skills
 
-Copy permissions and other settings globally:
+Copy each owned skill directory (except global-surf itself, since it's only needed in this repo):
 
 ```bash
-cp .claude/settings.json ~/.claude/settings.json
+for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf prep-surf linear-surf; do
+    SRC="$SURF_REPO/.claude/skills/$skill"
+    DEST="$HOME/.claude/skills/$skill"
+    mkdir -p "$DEST"
+    # Skip when the installed directory already is the checkout (for example a symlink)
+    if [ "$(cd "$SRC" && pwd -P)" = "$(cd "$DEST" && pwd -P)" ]; then
+        echo "Skipping $skill: already points at this checkout"
+        continue
+    fi
+    cp -R "$SRC/." "$DEST/"
+done
 ```
 
-### Step 5: Verify Installation
+The copy only adds and refreshes files inside the owned directories. It deletes nothing.
+
+### Step 5: Settings - Print Suggestions, Change Nothing
+
+The repo ships suggested permissions in `.claude/settings.json`. Do NOT copy that file to
+`~/.claude/`, and do not edit `~/.claude/settings.json` in this skill. Print the suggested
+entries so the user can add the ones they want:
+
+```bash
+echo "=== Suggested permissions.allow entries (NOT installed) ==="
+if command -v jq >/dev/null 2>&1; then
+    jq -r '.permissions.allow[]' "$SURF_REPO/.claude/settings.json"
+else
+    cat "$SURF_REPO/.claude/settings.json"
+fi
+```
+
+Tell the user:
+- Their `~/.claude/settings.json` was not changed.
+- The entries above are suggestions that cut down permission prompts for the surf skills.
+  To use them, they add the ones they want to `permissions.allow` in their own settings
+  (by hand, or with `/permissions`).
+- Only the `permissions.allow` list is a suggestion. The repo file's other keys (such as
+  `model`) are defaults for working in this repo and are not meant to be copied.
+
+If the user explicitly asks you to add entries for them, that is a separate, deliberate
+edit outside this skill: make a timestamped backup of their settings file first, add only
+the entries they named, and leave every other key as it is.
+
+### Step 6: Verify Installation
 
 ```bash
 echo "=== Installed Agents ==="
-ls -la ~/.claude/agents/
+for agent in orchestrator staff-engineer-planner software-engineer code-reviewer; do
+    ls -la "$HOME/.claude/agents/$agent.md"
+done
 
 echo ""
 echo "=== Installed Skills ==="
-ls -la ~/.claude/skills/
+for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf prep-surf linear-surf; do
+    ls -la "$HOME/.claude/skills/$skill/SKILL.md"
+done
+ls -la "$HOME/.claude/skills/robot-surf/CORE.md" "$HOME/.claude/skills/robot-surf/scripts/write-status.sh"
 ```
 
-### Step 6: Report Success
+### Step 7: Report Success
 
 Tell the user what was installed:
 
 **Agents installed to `~/.claude/agents/`:**
 - orchestrator
+- staff-engineer-planner
 - software-engineer
 - code-reviewer
 
@@ -76,8 +148,9 @@ Tell the user what was installed:
 - prep-surf
 - linear-surf
 
-**Settings installed to `~/.claude/`:**
-- settings.json (includes Edit/Write/Read permissions - no more prompts!)
+**Settings:**
+- `~/.claude/settings.json` was NOT changed. Repeat the suggested permissions from Step 5 so
+  the user can add them if they want fewer prompts.
 
 **How to use:**
 - Agents: "Use the orchestrator agent to..." or Claude auto-delegates based on task
@@ -92,9 +165,27 @@ Tell the user what was installed:
 
 ## Notes
 
-- Existing files will be overwritten
-- To uninstall: `rm -rf ~/.claude/agents/* ~/.claude/skills/*`
+- **Settings are never overwritten.** This skill copies skills and agents only. It does not
+  create, replace or edit `~/.claude/settings.json`; it prints the repo's suggested
+  permissions and leaves the decision to you
+- **Idempotent.** Running it again refreshes the owned files and changes nothing else
+- **Owned names only.** Existing files under the owned names (see "What this skill owns")
+  are overwritten. Skills and agents with any other name are never touched or removed
+- The copy never deletes: a file that a later version drops from a skill stays in the
+  installed copy until you uninstall and reinstall
+- To uninstall, remove only the owned names (if you had your own agent or skill under one
+  of these names before installing, it was overwritten then, and this removes it):
+  ```bash
+  for agent in orchestrator staff-engineer-planner software-engineer code-reviewer; do
+      rm -f "$HOME/.claude/agents/$agent.md"
+  done
+  for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf prep-surf linear-surf; do
+      rm -r "$HOME/.claude/skills/$skill"
+  done
+  ```
 - To update: Re-run `/global-surf` after pulling latest changes
 - The `/global-surf` skill itself is NOT copied (only needed in this repo)
+- `/robot-surf-prompt` and `/solo-surf` use files from the robot-surf skill directory
+  (`CORE.md`, `scripts/write-status.sh`), which is why the skills are installed together
 - After installation, run `/check-surf` to verify all prerequisites
-- For `/robot-surf`, you'll need to configure Linear MCP in `~/.mcp.json` with `"type": "sse"` - run `/prep-surf` to set this up automatically
+- For `/robot-surf`, you'll need the hosted Linear MCP connector: `claude mcp add --transport http --scope user linear https://mcp.linear.app/mcp`, then sign in via `/mcp` (OAuth in the browser; no API key is created or stored). Run `/prep-surf` to set this up
