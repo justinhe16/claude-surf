@@ -1,6 +1,6 @@
 ---
 name: robot-surf-fan
-description: Wave-based autonomous fan-out of /robot-surf across a dependency graph of Linear tickets. Reads blockedBy/blocks relations, topologically sorts the tickets into waves, fans out one fresh-context robot-surf agent per ticket in a wave (in parallel), gates on green CI + code review, auto-merges, pulls the default branch between waves, and respects "do not run alongside" constraints. The natural follow-on to /linear-surf. Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run]
+description: Wave-based autonomous fan-out of /robot-surf across a dependency graph of Linear tickets. Reads blockedBy/blocks relations, topologically sorts the tickets into waves, fans out one fresh-context robot-surf agent per ticket in a wave (in parallel), gates on green CI + code review, auto-merges (a PR that touches a high-risk path such as migrations, auth, payments, CI/deploy config or env files is left open for the owner), pulls the default branch between waves, and respects "do not run alongside" constraints. The natural follow-on to /linear-surf. Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run] [--allow-high-risk]
 ---
 
 # Robot Surf Fan — autonomous, wave-based fan-out of /robot-surf
@@ -396,7 +396,9 @@ do not trust a watch that returned earlier:
      matches at any depth, one with a slash is matched from the repo root, `**` spans
      directories, and case is ignored. The defaults match directories and file names, so
      a repo that keeps auth or payment code in single files (`src/auth.ts`) should list
-     those files in its own `.claude/high-risk-paths`.
+     those files in its own `.claude/high-risk-paths`. A list file with no patterns, or
+     with a line that is not one plain pattern (quoted, a `- ` bullet, several joined by
+     commas), is an error, not an empty list: the check cannot tell, and the PR is held.
    - **Where the list is read from.** From the default branch as it stood before the PR
      (`origin/<default-branch>`), never from the PR's branch. And a PR that adds, edits,
      renames or deletes `.claude/high-risk-paths` is itself high-risk, whatever the list
@@ -410,14 +412,18 @@ do not trust a watch that returned earlier:
      for f in "$HOME/.claude/skills/robot-surf-fan/scripts/high-risk-paths.sh" ".claude/skills/robot-surf-fan/scripts/high-risk-paths.sh"; do
          if [ -f "$f" ]; then HRP="$f"; break; fi
      done
-     git fetch origin <default-branch> || echo "fetch failed"
-     bash "$HRP" --pr <n> --base-ref origin/<default-branch>; echo "exit=$?"
+     if git fetch origin <default-branch>; then
+         bash "$HRP" --pr <n> --base-ref origin/<default-branch>; echo "exit=$?"
+     else
+         echo "exit=fetch-failed"
+     fi
      ```
-     Exit `0`: no changed file is high-risk, and this item passes. Exit `1`: the script
+     `exit=0`: no changed file is high-risk, and this item passes. `exit=1`: the script
      printed the high-risk files, one per line, as `<path><TAB><pattern that matched>`.
-     Anything else (another exit code, a failed fetch, the script not found): the check
-     could not tell, so the PR is held just the same, with that as the reason. Do not
-     fall back to judging the paths yourself in order to merge.
+     Anything else (another exit code, a failed fetch, the script not found, a list file
+     the script rejects): the check could not tell, so the PR is held just the same, with
+     that as the reason. Do not fall back to judging the paths yourself in order to
+     merge.
    - **With `--allow-high-risk`** (`ALLOW_HIGH_RISK=true`, Step 0) this item passes even
      when files match. Still run the check, and list the matched files in the final
      report.
@@ -445,7 +451,8 @@ finds a green, reviewed PR. Then:
 
 **6b. If `--no-merge`:** skip merging; just collect the PR. (The wave can't truly
 "complete" for dependency purposes, so downstream waves that depend on it won't start —
-note this in the report.)
+note this in the report.) Still run the high-risk path check (6a) on each PR and list the
+ones it matches under "Waiting for you", so the person knows which need a closer look.
 
 **6c. Merge (default).** Merge each PR as soon as it passes the gate, **one at a time**
 (never concurrently; if several are ready at the same moment, take them one after

@@ -27,14 +27,20 @@
 # The list has one pattern per line, in a subset of .gitignore syntax:
 #   - Blank lines and lines starting with # are skipped. A # after whitespace
 #     starts a comment that runs to the end of the line.
-#   - * matches within one path segment, ? matches one character, and ** matches
-#     any number of directories, as in **/auth/** or supabase/**.
+#   - * matches within one path segment and ** matches any number of
+#     directories, as in **/auth/** or supabase/**. ? matches one character
+#     (loosely: never fewer, sometimes more, so that it also fits one non-ASCII
+#     character).
 #   - A pattern with no slash matches a file or directory of that name at any
 #     depth: .env* matches app/.env.local. A trailing slash does not count here.
 #   - A pattern with a slash is matched from the repository root.
-#   - A pattern that matches a directory covers everything under it. A trailing
-#     slash makes the pattern match directories only.
-#   - Matching ignores case.
+#   - A pattern that matches a directory covers everything under it, and dir/**
+#     also matches an entry named dir itself (a symlink or submodule there). A
+#     trailing slash makes the pattern match directories only.
+#   - Matching ignores the case of ASCII letters.
+#   - A list with no patterns, or with a line that is clearly not one pattern
+#     (quoted, a "- " bullet, several patterns joined by commas), is an error:
+#     exit 2. To use the built-in list, delete the file.
 #   - Not supported: negation (a line starting with ! is skipped with a warning),
 #     [classes] and backslash escapes ([ ] and \ match themselves).
 #
@@ -48,8 +54,8 @@
 # Exit status:
 #   0  no changed file is high-risk
 #   1  at least one changed file is high-risk (listed on stdout)
-#   2  could not tell: bad usage, gh or git failed, or no changed files given.
-#      Treat 2 like 1: do not merge.
+#   2  could not tell: bad usage, gh or git failed, the list could not be read,
+#      or no changed files were given. Treat 2 like 1: do not merge.
 #
 # Examples:
 #   high-risk-paths.sh --pr 42 --base-ref origin/main
@@ -158,9 +164,15 @@ if [ -n "$LIST_FILE" ]; then
 elif [ -n "$BASE_REF" ]; then
     git rev-parse --verify --quiet "$BASE_REF^{commit}" > /dev/null \
         || die "cannot resolve --base-ref $BASE_REF (run git fetch first, inside the repo)"
-    if git cat-file -e "$BASE_REF:$LIST_PATH" 2> /dev/null; then
-        [ "$(git cat-file -t "$BASE_REF:$LIST_PATH")" = "blob" ] \
-            || die "$LIST_PATH at $BASE_REF is not a file"
+    # ls-tree prints nothing when the file is not there, and fails when git
+    # itself fails, so a git error is never mistaken for "no list file".
+    ENTRY=$(git ls-tree --full-tree "$BASE_REF" -- "$LIST_PATH") \
+        || die "could not look up $LIST_PATH at $BASE_REF"
+    if [ -n "$ENTRY" ]; then
+        case "$ENTRY" in
+            "100644 blob "*|"100755 blob "*) ;;
+            *) die "$LIST_PATH at $BASE_REF is not a regular file" ;;
+        esac
         git show "$BASE_REF:$LIST_PATH" > "$LIST_TMP" \
             || die "could not read $LIST_PATH at $BASE_REF"
         note "list: $LIST_PATH at $BASE_REF"
@@ -215,7 +227,7 @@ function glob_to_re(p,    n, i, c, re) {
             }
             re = re "[^/]*"
         } else if (c == "?") {
-            re = re "[^/]"
+            re = re "[^/]+"
         } else if (index(".[\\()+{|^$", c) > 0) {
             re = re "\\" c
         } else {
@@ -226,11 +238,23 @@ function glob_to_re(p,    n, i, c, re) {
     return re
 }
 
+function bad_line(n, text) {
+    print "high-risk-paths.sh: list line " n " is not one pattern: " text > "/dev/stderr"
+    print "high-risk-paths.sh: write one pattern per line, with no quotes, bullets or commas" > "/dev/stderr"
+    failed = 4
+    exit failed
+}
+
 BEGIN {
     listfile = ENVIRON["HRP_LIST"]
     self = tolower(ENVIRON["HRP_SELF"])
     np = 0
+    nl = 0
     while ((r = (getline line < listfile)) > 0) {
+        nl++
+        if (nl == 1) {
+            sub(/^\357\273\277/, "", line)
+        }
         sub(/\r$/, "", line)
         sub(/[ \t]+#.*$/, "", line)
         gsub(/^[ \t]+|[ \t]+$/, "", line)
@@ -241,6 +265,9 @@ BEGIN {
             print "high-risk-paths.sh: negation is not supported, skipping: " line > "/dev/stderr"
             continue
         }
+        if (line ~ /^- / || line ~ /^".*"$/ || line ~ /^\047.*\047$/ || line ~ /,[ \t]/ || line ~ /,$/) {
+            bad_line(nl, line)
+        }
         p = tolower(line)
         sub(/^\.\//, "", p)
         dironly = 0
@@ -250,19 +277,24 @@ BEGIN {
         }
         anchored = (index(p, "/") > 0)
         sub(/^\/+/, "", p)
+        while (p ~ /\/\*\*$/) {
+            sub(/\/\*\*$/, "", p)
+        }
         if (p == "") {
-            continue
+            bad_line(nl, line)
         }
         np++
         pat_raw[np] = line
         pat_re[np] = (anchored ? "^" : "^(.*/)?") glob_to_re(p) (dironly ? "/.*$" : "(/.*)?$")
     }
     if (r < 0) {
-        failed = 1
-        exit 2
+        failed = 2
+        exit failed
     }
     if (np == 0) {
-        print "high-risk-paths.sh: the list has no patterns: only the list file itself is high-risk" > "/dev/stderr"
+        print "high-risk-paths.sh: the list has no patterns: add some, or delete the file to use the built-in list" > "/dev/stderr"
+        failed = 4
+        exit failed
     }
 }
 
@@ -293,7 +325,7 @@ BEGIN {
 
 END {
     if (failed) {
-        exit 2
+        exit failed
     }
     if (seen == 0) {
         exit 3
@@ -304,6 +336,7 @@ END {
 case "$AWK_STATUS" in
     0) ;;
     3) die "no changed files given: an empty list is not a clear result" ;;
+    4) die "the high-risk list could not be used (see above)" ;;
     *) die "matching failed (awk exit $AWK_STATUS)" ;;
 esac
 
