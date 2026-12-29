@@ -287,9 +287,10 @@ context):
 >    the findings. Post a fresh Verification comment and a fresh verdict comment after
 >    every fix round, so the newest of each is always newer than the last commit.
 > 8. STOP and report: PR URL + number, final CI + mergeable status, the verification
->    result (the `VERIFY:` line, any criteria that failed or were not verifiable, and
->    whether the repo has a verify skill), code-review verdict + outstanding notes, and a
->    concise implementation summary. Do NOT merge.
+>    result (the `VERIFY:` line, any criteria that failed or were not verifiable,
+>    whether the repo has a verify skill, and how many of the two verification fix rounds
+>    you used), code-review verdict + outstanding notes, and a concise implementation
+>    summary. Do NOT merge.
 >
 > Write `.claude-surf-status.json` / `.claude-surf-meta.json` in your worktree as
 > `/robot-surf` does (the metadata format is in its `CORE.md`, step `worktree`; use origin
@@ -345,6 +346,8 @@ do not trust a watch that returned earlier:
    - `VERIFY: FAIL` is not ready. If the agent still has fix rounds left (it gets two
      per ticket), send it back to fix the failing criteria and verify again. If they
      are spent, surface the failing criteria and move on without merging that ticket.
+     (Such a PR has no verdict comment, because the agent skipped code review. Do not
+     send it back for one.)
    - No Verification comment, one with no `VERIFY:` line, or one older than the PR's
      last commit (as after the merge in 6d) is not ready either: have the agent verify
      the current head and post a fresh comment.
