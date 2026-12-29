@@ -86,6 +86,8 @@ Visual dashboard for managing worktrees - [download latest release](https://gith
 
 **Plan → fan:** `/linear-surf "feature"` plans a feature into one parent epic whose sub-issues are linked by `blockedBy`, then prints the `/robot-surf-fan <epic-id>` command that builds them all in dependency order.
 
+**High-risk paths wait for you:** `/robot-surf-fan` never auto-merges a PR that touches migrations, auth, payments, CI/deploy config or env files (defaults; override per repo with a `.claude/high-risk-paths` glob list). It leaves the PR open and reports it under "Waiting for you", unless you pass `--allow-high-risk` for that run.
+
 ---
 
 ## Agents & Skills
