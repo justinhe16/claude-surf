@@ -278,14 +278,38 @@ context):
 >    `gh pr view <n> --json statusCheckRollup,mergeable,mergeStateStatus`. Fix and push
 >    until the checks are green and the PR is MERGEABLE/CLEAN (UNKNOWN means GitHub is
 >    still computing: wait a few seconds and ask again).
-> 6. Run the code-reviewer agent; address real blockers (push, re-green, re-review; max 2
->    iterations); leave non-blocking nits as notes. GitHub blocks approving your own PR,
->    so post the final verdict as a PR comment (`gh pr comment <n>`) whose first line is
->    exactly `Code review verdict: APPROVE` or `Code review verdict: REQUEST_CHANGES`,
->    followed by the findings. Post a fresh verdict comment after every fix round, so the
->    newest verdict is always newer than the last commit.
-> 7. STOP and report: PR URL + number, final CI + mergeable status, code-review verdict +
->    outstanding notes, and a concise implementation summary. Do NOT merge.
+> 6. Verify the acceptance criteria. If the robot-surf skill is installed, read the
+>    `verify` step in `~/.claude/skills/robot-surf/CORE.md` and follow it; the rest of
+>    this item is its short form. List the ticket's acceptance criteria; if it states
+>    none, infer them and mark each one `(inferred)`. If the repo has
+>    `.claude/skills/verify/SKILL.md`, run it (in a fresh agent, if you can spawn one)
+>    with the PR number and the criteria list; if it has none, check each criterion by
+>    the best means available (tests, reading the diff) and say
+>    `no verify skill in this repo`. Never merge, deploy or edit product code while
+>    verifying. Each criterion is `pass`, `fail` or `not verifiable`; a check that could
+>    not be run is `not verifiable`, never `fail`. Post the result as a PR comment
+>    (`gh pr comment <n>`): the first line is exactly `## Verification`, then a
+>    `Checked by:` line (the repo's verify skill, or `no verify skill in this repo`) and
+>    a `Commit:` line (the short SHA you checked), then a table with one row per
+>    criterion (criterion | pass / fail / not verifiable | evidence), and the last line
+>    is exactly `VERIFY: PASS` (every row passes), `VERIFY: FAIL` (any row fails) or
+>    `VERIFY: PARTIAL` (no row fails, some are not verifiable). On `VERIFY: FAIL`: fix,
+>    push, re-green CI and verify again. You have at most two such fix rounds for the
+>    whole ticket, counting any that come up after a review fix in step 7. If it still
+>    fails, skip code review and go to step 8 with the failing criteria.
+> 7. Run the code-reviewer agent, giving it the verification table along with the diff;
+>    address real blockers (push, re-green, re-verify, re-review; max 2 iterations); leave
+>    non-blocking nits as notes. A `VERIFY: FAIL` from a re-verify is handled as in
+>    step 6. GitHub blocks approving your own PR, so post the final
+>    verdict as a PR comment (`gh pr comment <n>`) whose first line is exactly
+>    `Code review verdict: APPROVE` or `Code review verdict: REQUEST_CHANGES`, followed by
+>    the findings. Post a fresh Verification comment and a fresh verdict comment after
+>    every fix round, so the newest of each is always newer than the last commit.
+> 8. STOP and report: PR URL + number, final CI + mergeable status, the verification
+>    result (the `VERIFY:` line, any criteria that failed or were not verifiable,
+>    whether the repo has a verify skill, and how many of the two verification fix rounds
+>    you used), code-review verdict + outstanding notes, and a concise implementation
+>    summary. Do NOT merge.
 >
 > Write `.claude-surf-status.json` / `.claude-surf-meta.json` in your worktree as
 > `/robot-surf` does (the metadata format is in its `CORE.md`, step `worktree`; use origin
@@ -296,7 +320,8 @@ context):
 **5c. Handle agents that pause on CI.** A per-ticket agent may "come to rest" while
 waiting on CI before it runs code review. If one reports it's waiting on CI, check the PR
 yourself (`gh pr checks <n>`); once green, **resume that agent** (SendMessage with its
-agentId) telling it to run the code-reviewer and report — don't let it stall the wave.
+agentId) telling it to verify, run the code-reviewer and report — don't let it stall the
+wave.
 
 ### Step 6: Gate & merge (per ticket)
 
@@ -329,6 +354,27 @@ do not trust a watch that returned earlier:
    gh pr view <n> --json comments -q '[.comments[] | select(.viewerDidAuthor) | select(.body | startswith("Code review verdict:"))] | last // empty | "\(.createdAt) \(.body | split("\n")[0])"'
    # When the last commit was made
    gh pr view <n> --json commits -q '.commits | last | .committedDate'
+   ```
+4. **Verification did not fail.** The per-ticket agent posts its check of the ticket's
+   acceptance criteria as a PR comment whose first line is `## Verification` and whose
+   last line is `VERIFY: PASS`, `VERIFY: FAIL` or `VERIFY: PARTIAL`. Read the newest one
+   posted by the account you are running as (as in item 3):
+   - `VERIFY: PASS` and `VERIFY: PARTIAL` pass this item. For `PARTIAL`, name the
+     criteria marked `not verifiable` in the per-ticket notes of the final report
+     (Step 7).
+   - `VERIFY: FAIL` is not ready. If the agent still has fix rounds left (it gets two
+     per ticket), send it back to fix the failing criteria and verify again. If they
+     are spent, surface the failing criteria and move on without merging that ticket.
+     (Such a PR has no verdict comment, because the agent skipped code review. Do not
+     send it back for one.)
+   - No Verification comment, one with no `VERIFY:` line, or one older than the PR's
+     last commit (as after the merge in 6d) is not ready either: have the agent verify
+     the current head and post a fresh comment.
+   ```bash
+   # Newest Verification comment posted by this account: when it was posted, and its
+   # VERIFY line ("no VERIFY line" if it has none). Prints nothing if there is no such
+   # comment.
+   gh pr view <n> --json comments -q '[.comments[] | select(.viewerDidAuthor) | select((.body | split("\n")[0] | rtrimstr("\r")) == "## Verification")] | last // empty | "\(.createdAt) \(.body | split("\n") | map(select(startswith("VERIFY:"))) | last // "no VERIFY line")"'
    ```
 
 4. **No high-risk paths, unless the person passed `--allow-high-risk`.** List the files

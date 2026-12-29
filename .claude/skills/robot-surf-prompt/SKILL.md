@@ -8,8 +8,8 @@ allowed-tools: Bash, Read, Edit, Write, Glob, Grep, Task, WebFetch
 
 Takes a freeform task prompt and autonomously creates a git worktree, assesses complexity
 (staff-engineer-planner), plans if complex, implements (software-engineer), creates a PR
-and monitors CI/CD, runs code review (code-reviewer), and iterates until the PR is ready
-for human review.
+and monitors CI/CD, verifies each acceptance criterion, runs code review (code-reviewer),
+and iterates until the PR is ready for human review.
 
 This skill is a thin wrapper. It turns the prompt into task metadata (Steps 0-1), then runs
 the same shared workflow as `/robot-surf`: `CORE.md` in the robot-surf skill directory
