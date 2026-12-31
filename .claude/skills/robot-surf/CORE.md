@@ -48,6 +48,7 @@ The workflow is these steps, in this order:
 10. `iterate` - Iteration Loop
 11. `announce` - Announce PR Ready and Start Human Review Monitoring
 12. `human-review` - Poll for Human Reviews
+13. `cleanup` - Close Out After Merge (tracker, worktree, branches)
 
 Steps refer to each other by name, never by number. To add a step, add a line to this list
 at the right position and a `### Core step` section with the same name in the same
@@ -747,8 +748,11 @@ Verification: <result line of the newest verify run>, checked at commit <short S
 
 Total human feedback rounds: <iteration-count>
 
-Worktree cleanup:
-git worktree remove <worktree-dir>
+Cleanup (step `cleanup`):
+  Tracker:   <Done | left open as <state>: <what is left> | n/a (task)>
+  Parent:    <closed <PARENT-ID> | left open: <n> children still open | none>
+  Worktree:  <removed | kept: <reason>>
+  Branches:  <local + remote deleted | <what was kept and why>>
 
 =================================================
 ```
@@ -776,6 +780,78 @@ To clean up: git worktree remove <worktree-dir>
 
 =================================================
 ```
+
+Then run step `cleanup` (only when the PR was MERGED). When the PR was CLOSED without
+merging, or monitoring stopped, skip `cleanup`: keep the worktree and both branches, and
+say so in the report.
+
+### Core step `cleanup`: Close Out After Merge
+
+**Runs automatically** as soon as the PR is merged, with no prompt to the person. Its job
+is the bookkeeping people otherwise ask for by hand every time: the tracker reflects what
+is really left, and nothing the run created is left behind. It touches only what this run
+created: its own worktree, its own branch, its own ticket (and that ticket's parent).
+
+**Update status:** `Cleaning up after merge`
+
+**1. Confirm the merge.**
+```bash
+gh pr view <pr-number> --json state,mergeCommit,headRefName,headRefOid
+git -C <main-repo> fetch origin
+git -C <main-repo> merge-base --is-ancestor <mergeCommit.oid> origin/<default-branch>
+```
+Proceed only when `state` is `MERGED` and the merge commit is on the default branch.
+Otherwise stop `cleanup`, keep everything, and report why.
+
+**2. Update the tracker** (only when `KIND` is `Ticket`; for a `Task` write `n/a (task)`).
+The GitHub integration often moves the ticket to Done on merge by itself, so the ticket
+may already say Done. Do not take that as the answer: decide from the ticket's content.
+
+a. Re-read the ticket description (and its comments). Sort every acceptance item and
+   checklist line into one of:
+   - **proved**: the `verify` step or CI demonstrated it on this PR;
+   - **post-merge**: needs something after the merge, for example a deploy to staging or
+     production, a script or backfill run against a real environment, a check on a
+     device or a third-party dashboard, a human sign-off, or a real-money test;
+   - **not done**: in scope for this PR but not achieved (should be rare after `verify`).
+b. Tick the **proved** checkboxes in the description (edit only those lines; never tick
+   one you did not prove).
+c. Set the status:
+   - No post-merge and no not-done items: status **Done**.
+   - Any post-merge or not-done items: status back to the team's unstarted state (for
+     example **Todo**), never Done. If the team has a `prod-deploy` label and an item
+     waits on a production deploy, add that label.
+d. Post **one** comment: the PR link and merge commit, the verification result line, and
+   either "Done, nothing left" or a short checklist of exactly what is left and who does
+   it (agent or human), with the commands where they are known. Note any follow-up
+   tickets filed for review nits.
+e. **Parent:** if the ticket has a parent and every child of that parent is now completed
+   or canceled, and the parent's own description has no unticked items, move the parent
+   to Done with a one-line comment naming the children. Otherwise leave it, and say how
+   many children are still open.
+
+**3. Remove the worktree and branches.**
+```bash
+# Stop any background process this run started in the worktree (dev server, watcher)
+# by the pid you recorded when you started it. Never kill processes you did not start.
+cd <main-repo>
+if [ -z "$(git -C <worktree-dir> status --porcelain)" ]; then
+  git worktree remove <worktree-dir>          # no --force: refuses if anything is unsaved
+else
+  echo "kept: uncommitted changes"           # keep it and report it; never discard work
+fi
+# The local branch: -d first; a squash or rebase merge makes -d refuse, so use -D only when
+# the branch tip is exactly the PR head that was merged.
+git branch -d <branch> 2>/dev/null || {
+  [ "$(git rev-parse <branch>)" = "<headRefOid>" ] && git branch -D <branch>
+}
+# The remote branch, unless the repo already deleted it on merge.
+git ls-remote --exit-code --heads origin <branch> >/dev/null && git push origin --delete <branch>
+git worktree prune
+```
+If the worktree was kept, keep the local branch too.
+
+**4. Report** the result in the `Cleanup` block of the PR COMPLETED report above.
 
 ## Error Handling Summary (core)
 
@@ -808,3 +884,4 @@ Input errors (missing ticket ID, vague prompt, ticket not fetchable) belong to t
 - Polling checks every 60 seconds for new human review comments
 - Agent automatically addresses REQUEST_CHANGES reviews by spawning software-engineer
 - Monitoring stops when PR is merged, closed, timeout (2h), or max iterations (10) reached
+- After a merge, step `cleanup` runs without asking: it sets the ticket to Done only when nothing is left after the merge (otherwise back to Todo with a comment listing what is left), closes the parent once all its children are done, and removes this run's worktree and branches. A dirty worktree is kept and reported, never discarded
