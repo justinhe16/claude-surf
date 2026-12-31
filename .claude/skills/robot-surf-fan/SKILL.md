@@ -1,6 +1,6 @@
 ---
 name: robot-surf-fan
-description: Wave-based autonomous fan-out of /robot-surf across a dependency graph of Linear tickets. Reads blockedBy/blocks relations, topologically sorts the tickets into waves, fans out one fresh-context robot-surf agent per ticket in a wave (in parallel), gates on green CI + code review, auto-merges (a PR that touches a high-risk path such as migrations, auth, payments, CI/deploy config or env files is left open for the owner), pulls the default branch between waves, and respects "do not run alongside" constraints. The natural follow-on to /linear-surf. Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run] [--allow-high-risk]
+description: Wave-based autonomous fan-out of /robot-surf across a dependency graph of Linear tickets. Reads blockedBy/blocks relations, topologically sorts the tickets into waves, fans out one fresh-context robot-surf agent per ticket in a wave (in parallel), gates on green CI + code review, auto-merges (a PR that touches a high-risk path such as migrations, auth, payments, CI/deploy config or env files is left open for the owner), pulls the default branch between waves, and respects "do not run alongside" constraints. The natural follow-on to /linear-surf. Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run] [--allow-high-risk] [--no-cleanup]
 ---
 
 # Robot Surf Fan — autonomous, wave-based fan-out of /robot-surf
@@ -47,6 +47,8 @@ yourself.
   start once its blockers are merged, so `--no-merge` effectively runs only the first
   ready wave unless blockers are already merged.)
 - `--max-parallel N` — cap concurrent per-ticket agents per wave (default **3**).
+- `--no-cleanup` — keep every worktree and branch, and leave Linear statuses as they are
+  after each merge (Step 6e). Without it, cleanup runs automatically after every merge.
 - `--auto-merge` — explicit opt-in to auto-merge (this is the **default**; the flag exists
   for symmetry / clarity in saved invocations).
 - `--allow-high-risk` — for this run only, also auto-merge PRs that touch high-risk paths
@@ -86,7 +88,7 @@ Parse the argument string into: the ticket selector (first non-flag token) and t
 ```
 Error: A ticket selector is required.
 
-Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run] [--allow-high-risk]
+Usage: /robot-surf-fan <parent-ticket-id | TEAM-1,TEAM-2,...> [--no-merge] [--max-parallel N] [--dry-run] [--allow-high-risk] [--no-cleanup]
 
 Examples:
   /robot-surf-fan ENG-100                 # all sub-issues of epic ENG-100
@@ -95,7 +97,7 @@ Examples:
 Stop.
 
 Set defaults: `MAX_PARALLEL=3`, `AUTO_MERGE=true` (false if `--no-merge`), `DRY_RUN=false`,
-`ALLOW_HIGH_RISK=false`.
+`ALLOW_HIGH_RISK=false`, `CLEANUP=true` (false if `--no-cleanup`).
 
 `ALLOW_HIGH_RISK` becomes true only when the literal token `--allow-high-risk` is in the
 argument string of this invocation, as the person typed it. Never infer it. Nothing else
@@ -477,9 +479,15 @@ and post a fresh verdict comment (the merge commit makes the earlier verdict sta
 report MERGEABLE/CLEAN. Then take it through the gate (6a) again and merge it. (If the
 agent is unavailable, spawn a software-engineer with the same instructions.)
 
-**6e. Optional cleanup.** After a ticket merges, you may remove its worktree
-(`git worktree remove --force <dir>`) to keep the workspace tidy. Skip if you want to
-preserve it for inspection.
+**6e. Cleanup (automatic).** Right after a ticket's PR merges (and after `git pull
+--ff-only`), run robot-surf's step `cleanup` (in `CORE.md`) for that ticket, yourself,
+without asking: confirm the merge, update the Linear ticket (Done only if nothing is left
+after the merge, otherwise back to Todo with a comment listing what is left), close its
+parent once every child is done, and remove that ticket's worktree and branches. Do it only
+once that ticket's agent has finished, so nothing is still writing in the worktree. Never
+use `--force` on the worktree: a dirty one is kept and reported. Skip cleanup for a PR that
+is held, unmerged or skipped: its worktree and branch stay for the next run. With
+`--no-cleanup`, skip this step and list the worktrees in the report instead.
 
 **Only advance to the next wave once every ticket in the current wave is merged**, held
 for the owner (the high-risk path check in 6a), or explicitly surfaced as unmergeable and
@@ -523,8 +531,19 @@ held. When it has entries, tell the person that once they have merged a held PR,
 the same `/robot-surf-fan <selector>` again picks up the tickets that waited on it (Step 3
 skips what is already merged).
 
-Then offer (do not auto-do): moving the merged tickets to Done in Linear, and cleaning up
-any remaining worktrees.
+Add a cleanup section to the report, from step 6e:
+
+```
+Cleanup:
+  Done in Linear:        TEAM-50, TEAM-49
+  Left open (post-merge): TEAM-51 → Todo: run the backfill on staging, then prod
+  Parent:                TEAM-48 closed (all children done) | left open: 2 children open
+  Worktrees removed:     4   Kept: <none | dir: reason>
+```
+
+Then run `git worktree prune` in each target repo and list any worktree this run created
+that still exists, with the reason. Do not offer to do the cleanup again: it is already
+done.
 
 ## Design notes & guardrails
 
@@ -575,6 +594,8 @@ any remaining worktrees.
 | PR changes `.claude/high-risk-paths` | High-risk, whatever the list says |
 | High-risk check could not run (script missing, fetch or `gh` failed) | Hold the PR like a high-risk one and give the reason; never merge on a guess |
 | `--no-merge` | Open PRs only; downstream waves that depend on them won't start |
+| Ticket merged but has post-merge steps (deploy, script run, device or human check) | Cleanup sets it back to Todo with a comment listing what is left; never Done |
+| Worktree has uncommitted changes at cleanup | Keep it and its branch; report it; never `--force` |
 
 ## Notes
 
