@@ -86,8 +86,6 @@ Visual dashboard for managing worktrees - [download latest release](https://gith
 
 **Plan → fan:** `/linear-surf "feature"` plans a feature into one parent epic whose sub-issues are linked by `blockedBy`, then prints the `/robot-surf-fan <epic-id>` command that builds them all in dependency order.
 
-**High-risk paths wait for you:** `/robot-surf-fan` never auto-merges a PR that touches migrations, auth, payments, CI/deploy config or env files (defaults; override per repo with a `.claude/high-risk-paths` glob list). It leaves the PR open and reports it under "Waiting for you", unless you pass `--allow-high-risk` for that run.
-
 **Cleans up after itself:** once a PR merges, `/robot-surf` and `/robot-surf-fan` close out on their own. The Linear ticket goes to Done only if nothing is left after the merge; a ticket with post-merge steps (a deploy, a script run, a device or human check) goes back to Todo with a comment listing them. The parent closes once all its children are done, and the run's worktree and branches are removed. A worktree with uncommitted changes is kept and reported. Pass `--no-cleanup` to the fan to skip it.
 
 ---
