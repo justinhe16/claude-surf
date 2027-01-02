@@ -25,7 +25,7 @@ is yours and is never touched or removed.
 **Skills** (`~/.claude/skills/<name>/`):
 - solo-surf
 - robot-surf (includes `CORE.md` and `scripts/write-status.sh`)
-- robot-surf-fan (includes `scripts/high-risk-paths.sh`)
+- robot-surf-fan
 - robot-surf-prompt
 - check-surf
 - prep-surf
@@ -84,7 +84,18 @@ for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf pr
 done
 ```
 
-The copy only adds and refreshes files inside the owned directories. It deletes nothing.
+The copy only adds and refreshes files inside the owned directories.
+
+Then remove the files that an earlier version installed and this version no longer ships.
+Only the exact paths below, all inside the owned directories:
+
+```bash
+# robot-surf-fan no longer has a high-risk path check
+rm -f "$HOME/.claude/skills/robot-surf-fan/scripts/high-risk-paths.sh"
+rmdir "$HOME/.claude/skills/robot-surf-fan/scripts" 2>/dev/null || true
+```
+
+Nothing else is deleted.
 
 ### Step 5: Settings - Print Suggestions, Change Nothing
 
@@ -127,7 +138,6 @@ for skill in solo-surf robot-surf robot-surf-fan robot-surf-prompt check-surf pr
     ls -la "$HOME/.claude/skills/$skill/SKILL.md"
 done
 ls -la "$HOME/.claude/skills/robot-surf/CORE.md" "$HOME/.claude/skills/robot-surf/scripts/write-status.sh"
-ls -la "$HOME/.claude/skills/robot-surf-fan/scripts/high-risk-paths.sh"
 ```
 
 ### Step 7: Report Success
@@ -172,8 +182,9 @@ Tell the user what was installed:
 - **Idempotent.** Running it again refreshes the owned files and changes nothing else
 - **Owned names only.** Existing files under the owned names (see "What this skill owns")
   are overwritten. Skills and agents with any other name are never touched or removed
-- The copy never deletes: a file that a later version drops from a skill stays in the
-  installed copy until you uninstall and reinstall
+- The copy itself never deletes. A file that a later version drops from a skill is removed
+  only if Step 4 lists it by exact path; anything else stays until you uninstall and
+  reinstall
 - To uninstall, remove only the owned names (if you had your own agent or skill under one
   of these names before installing, it was overwritten then, and this removes it):
   ```bash
